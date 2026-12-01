@@ -54,6 +54,40 @@ const findProduct = (productId) => {
   } catch { /* Empty catalog when Supabase data is unavailable. */ }
   return list.find((item) => String(item.id) === String(productId)) || null;
 };
+// Saqlangan brak narxlari (tahrirlash oynasida avtomatik chiqarish uchun).
+const savedDefectPrices = (product) => {
+  const defects = Array.isArray(product?.defects) ? product.defects.filter((defect) => Number(defect.quantity) > 0) : [];
+  const qty = defects.reduce((sum, defect) => sum + Number(defect.quantity || 0), 0);
+  // Brak narxi hali saqlanmagan bo'lsa, mahsulotning o'z tan/sotuv narxi taklif qilinadi.
+  const fallbackCost = Number(product?.defectUnitPrice || product?.cost || 0) || 0;
+  const fallbackSale = Number(product?.defectSalePrice || product?.defectPrice || product?.price || 0) || 0;
+  if (!qty) return { cost: fallbackCost, sale: fallbackSale };
+  const costTotal = defects.reduce((sum, defect) => sum + Number(defect.quantity || 0) * Number(defect.unitPrice ?? defect.price ?? fallbackCost), 0);
+  const saleTotal = defects.reduce((sum, defect) => sum + Number(defect.quantity || 0) * Number(defect.salePrice ?? defect.sellingPrice ?? fallbackSale), 0);
+  return { cost: Math.round(costTotal / qty), sale: Math.round(saleTotal / qty) };
+};
+const editFormFromProduct = (product) => {
+  const prices = savedDefectPrices(product);
+  const cost = prices.cost > 0 ? String(prices.cost) : "";
+  const sale = prices.sale > 0 ? String(prices.sale) : "";
+  return {
+    name: product.name || "",
+    brand: product.brand || "",
+    sku: product.sku || "",
+    category: product.category || "",
+    price: product.price ?? "",
+    cost: product.cost ?? "",
+    stock: product.stock ?? "",
+    defectiveStock: "",
+    defectAction: "add",
+    // Brak odatda mavjud tovar ichidan chiqadi: umumiy son o'zgarmaydi, faqat yaroqlilar kamayadi.
+    addDefectToStock: false,
+    defectUnitPrice: cost,
+    defectSalePrice: sale,
+    initialDefectUnitPrice: cost,
+    initialDefectSalePrice: sale,
+  };
+};
 const EmptyData = ({ icon: Icon, text }) => <div className="py-10 text-center"><Icon size={24} className="mx-auto mb-2" style={{ color: "var(--text-faint)" }}/><p className="text-sm" style={{ color: "var(--text-muted)" }}>{tx(text)}</p></div>;
 
 export default function ProductDetail({ productId, onBack, animateDefectCount = false, openDefectEditor = false }) {
@@ -85,20 +119,7 @@ export default function ProductDetail({ productId, onBack, animateDefectCount = 
     }
     if (!product || defectEditorOpenedFor.current === String(productId)) return;
     defectEditorOpenedFor.current = String(productId);
-    setEditForm({
-      name: product.name || "",
-      brand: product.brand || "",
-      sku: product.sku || "",
-      category: product.category || "",
-      price: product.price ?? "",
-      cost: product.cost ?? "",
-      stock: product.stock ?? "",
-      defectiveStock: "",
-      defectAction: "add",
-      addDefectToStock: true,
-      defectUnitPrice: "",
-      defectSalePrice: "",
-    });
+    setEditForm(editFormFromProduct(product));
     setIsEditOpen(true);
   }, [openDefectEditor, product, productId]);
   if (!product) {
@@ -181,7 +202,8 @@ export default function ProductDetail({ productId, onBack, animateDefectCount = 
     ? Math.max(0, defectiveStock - plannedDefectChange)
     : defectiveStock + plannedDefectChange;
   const plannedStockTotal = Number(editForm.stock ?? product.stock ?? 0)
-    + (editForm.defectAction !== "reduce" && editForm.addDefectToStock !== false ? plannedDefectChange : 0);
+    + (editForm.defectAction !== "reduce" && editForm.addDefectToStock === true ? plannedDefectChange : 0);
+  const plannedUsableTotal = Math.max(0, plannedStockTotal - plannedDefectTotal);
   const money = (value) => formatCurrency(value);
   const dateLabel = (value) => parsedDate(value)?.toLocaleDateString("uz-UZ", { day: "2-digit", month: "short", year: "numeric" }) || "—";
   const startProductReturn = () => {
@@ -352,20 +374,7 @@ export default function ProductDetail({ productId, onBack, animateDefectCount = 
     },
   ];
   const openEdit = () => {
-    setEditForm({
-      name: product.name || "",
-      brand: product.brand || "",
-      sku: product.sku || "",
-      category: product.category || "",
-      price: product.price ?? "",
-      cost: product.cost ?? "",
-      stock: product.stock ?? "",
-      defectiveStock: "",
-      defectAction: "add",
-      addDefectToStock: true,
-      defectUnitPrice: "",
-      defectSalePrice: "",
-    });
+    setEditForm(editFormFromProduct(product));
     setIsEditOpen(true);
   };
   const saveEdit = () => {
@@ -384,15 +393,18 @@ export default function ProductDetail({ productId, onBack, animateDefectCount = 
     }
     const stock = Number(editForm.stock);
     const defectChange = Number(editForm.defectiveStock || 0);
-    const hasDefectUnitPrice = editForm.defectUnitPrice !== "" && editForm.defectUnitPrice !== undefined;
-    const hasDefectSalePrice = editForm.defectSalePrice !== "" && editForm.defectSalePrice !== undefined;
-    const defectUnitPrice = hasDefectUnitPrice ? Number(editForm.defectUnitPrice) : null;
-    const defectSalePrice = hasDefectSalePrice ? Number(editForm.defectSalePrice) : null;
+    const unitPriceFilled = editForm.defectUnitPrice !== "" && editForm.defectUnitPrice !== undefined;
+    const salePriceFilled = editForm.defectSalePrice !== "" && editForm.defectSalePrice !== undefined;
+    const defectUnitPrice = unitPriceFilled ? Number(editForm.defectUnitPrice) : null;
+    const defectSalePrice = salePriceFilled ? Number(editForm.defectSalePrice) : null;
+    // Narx faqat foydalanuvchi uni o'zgartirganda barcha braklarga qo'llanadi (oshirish yoki tushirish).
+    const hasDefectUnitPrice = unitPriceFilled && String(editForm.defectUnitPrice) !== String(editForm.initialDefectUnitPrice ?? "");
+    const hasDefectSalePrice = salePriceFilled && String(editForm.defectSalePrice) !== String(editForm.initialDefectSalePrice ?? "");
     if (!Number.isFinite(defectChange) || defectChange < 0) {
       error("Brak miqdori 0 dan kam bo'lishi mumkin emas");
       return;
     }
-    if ((hasDefectUnitPrice && (!Number.isFinite(defectUnitPrice) || defectUnitPrice < 0)) || (hasDefectSalePrice && (!Number.isFinite(defectSalePrice) || defectSalePrice < 0))) {
+    if ((unitPriceFilled && (!Number.isFinite(defectUnitPrice) || defectUnitPrice < 0)) || (salePriceFilled && (!Number.isFinite(defectSalePrice) || defectSalePrice < 0))) {
       error("Brak narxlarini to'g'ri kiriting");
       return;
     }
@@ -410,7 +422,7 @@ export default function ProductDetail({ productId, onBack, animateDefectCount = 
       error("Brak miqdori ombordagi qoldiqdan ko'p. Yangi kirimga qo'shish variantini tanlang.");
       return;
     }
-    if (isAddingDefect && defectChange > 0 && (!hasDefectUnitPrice || !hasDefectSalePrice)) {
+    if (isAddingDefect && defectChange > 0 && (!unitPriceFilled || !salePriceFilled)) {
       error("Yangi brak qo'shish uchun uning tannarxi va sotuv narxini kiriting");
       return;
     }
@@ -451,9 +463,10 @@ export default function ProductDetail({ productId, onBack, animateDefectCount = 
           total: defect.quantity * nextUnitPrice,
         };
       });
+    const { initialDefectUnitPrice: _initialCost, initialDefectSalePrice: _initialSale, ...formValues } = editForm;
     const updatedProduct = {
       ...product,
-      ...editForm,
+      ...formValues,
       name: editForm.name.trim(),
       brand: editForm.brand.trim(),
       sku: editForm.sku.trim(),
@@ -1114,9 +1127,9 @@ export default function ProductDetail({ productId, onBack, animateDefectCount = 
             <Field label={tx("Tan narxi")}><div className="relative"><input placeholder="0" type="text" inputMode="decimal" className="input-base pr-16" value={moneyInputValue(editForm.cost, true)} onChange={(e) => setEditForm({ ...editForm, cost: String(toBaseMoney(e.target.value)) })} /><span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs" style={{ color: "var(--text-muted)" }}>{currencyLabel()}</span></div></Field>
           </div>
           <section className="rounded-xl p-4 product-edit-defect-management" style={{ background: "var(--danger-light)", border: "1px solid var(--danger-border)" }}>
-            <div className="mb-3"><b className="text-sm" style={{ color: "var(--danger)" }}>{tx("Braklarni boshqarish")}</b><p className="mt-1 text-xs" style={{ color: "var(--text-muted)" }}>{tx("Qo'shish miqdori joriy brak soniga qo'shiladi. Yangi kirim bo'lsa ombor qoldig'i ham ortadi.")}</p></div>
+            <div className="mb-3"><b className="text-sm" style={{ color: "var(--danger)" }}>{tx("Braklarni boshqarish")}</b><p className="mt-1 text-xs" style={{ color: "var(--text-muted)" }}>{tx("Brak mavjud tovar ichidan chiqsa umumiy son o'zgarmaydi, faqat yaroqlilar kamayadi. Brak narxlari saqlangan qiymatdan chiqadi — xohlasangiz oshiring yoki tushiring.")}</p></div>
             <div className="mb-3 rounded-lg px-3 py-2 text-sm" style={{ background: "color-mix(in srgb, var(--danger) 7%, transparent)", color: "var(--text-secondary)" }}>
-              {tx("Hozirgi brak miqdori")}: <b style={{ color: "var(--danger)" }}>{defectiveStock} {tx(product.measurementUnit || (product.measurementType === "weight" ? "kg" : "dona"))}</b>
+              {tx("Umumiy soni")}: <b>{totalStock}</b> · {tx("Yaroqli")}: <b style={{ color: "var(--success)" }}>{usableStock}</b> · {tx("Brak")}: <b style={{ color: "var(--danger)" }}>{defectiveStock}</b> {tx(product.measurementUnit || (product.measurementType === "weight" ? "kg" : "dona"))}
             </div>
             <div className="grid grid-cols-2 gap-2 mb-3 product-edit-defect-actions" role="group" aria-label={tx("Brak amali")}>
               {[{ value: "add", label: "Brak qo'shish" }, { value: "reduce", label: "Brakni kamaytirish" }].map((action) => (
@@ -1125,13 +1138,13 @@ export default function ProductDetail({ productId, onBack, animateDefectCount = 
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <Field label={tx(editForm.defectAction === "reduce" ? "Kamaytiriladigan brak miqdori" : "Qo'shiladigan brak miqdori")}><input type="number" min="0" step="any" className="input-base" value={editForm.defectiveStock ?? ""} onChange={(e) => setEditForm({ ...editForm, defectiveStock: e.target.value })} /></Field>
-              {editForm.defectAction !== "reduce" && <label className="flex items-center gap-2 self-end rounded-lg px-3 py-3 text-xs" style={{ background: "var(--surface)", color: "var(--text-secondary)" }}><input type="checkbox" checked={editForm.addDefectToStock !== false} onChange={(e) => setEditForm({ ...editForm, addDefectToStock: e.target.checked })} />{tx("Yangi brak miqdorini ombor qoldig'iga qo'shish")}</label>}
-              {editForm.defectAction !== "reduce" && <>
+              {editForm.defectAction !== "reduce" && <label className="flex items-center gap-2 self-end rounded-lg px-3 py-3 text-xs" style={{ background: "var(--surface)", color: "var(--text-secondary)" }}><input type="checkbox" checked={editForm.addDefectToStock === true} onChange={(e) => setEditForm({ ...editForm, addDefectToStock: e.target.checked })} />{tx("Bu brak yangi kirim (umumiy songa qo'shilsin)")}</label>}
+              {<>
                 <Field label={tx("Brak tan narxi")}><div className="relative"><input placeholder="0" type="text" inputMode="decimal" className="input-base pr-16" value={moneyInputValue(editForm.defectUnitPrice, true)} onChange={(e) => setEditForm({ ...editForm, defectUnitPrice: e.target.value === "" ? "" : String(toBaseMoney(e.target.value)) })} /><span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs" style={{ color: "var(--text-muted)" }}>{currencyLabel()}</span></div></Field>
                 <Field label={tx("Brak sotuv narxi")}><div className="relative"><input placeholder="0" type="text" inputMode="decimal" className="input-base pr-16" value={moneyInputValue(editForm.defectSalePrice, true)} onChange={(e) => setEditForm({ ...editForm, defectSalePrice: e.target.value === "" ? "" : String(toBaseMoney(e.target.value)) })} /><span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs" style={{ color: "var(--text-muted)" }}>{currencyLabel()}</span></div></Field>
               </>}
             </div>
-            <p className="mt-3 text-xs" style={{ color: "var(--text-secondary)" }}>{tx("Saqlangandan keyin")}: {tx("Braklar")} <b>{plannedDefectTotal}</b> · {tx("Ombordagi qoldiq")} <b>{plannedStockTotal}</b></p>
+            <p className="mt-3 text-xs" style={{ color: "var(--text-secondary)" }}>{tx("Saqlangandan keyin")}: {tx("Umumiy soni")} <b>{plannedStockTotal}</b> · {tx("Yaroqli")} <b style={{ color: "var(--success)" }}>{plannedUsableTotal}</b> · {tx("Brak")} <b style={{ color: "var(--danger)" }}>{plannedDefectTotal}</b></p>
           </section>
           <div className="flex justify-end gap-2 pt-2"><button type="button" className="btn-ghost cursor-pointer" onClick={() => setIsEditOpen(false)}>{tx("Bekor qilish")}</button><button type="button" className="btn-primary cursor-pointer" onClick={saveEdit}><Edit2 size={15} />{tx("Saqlash")}</button></div>
         </div>

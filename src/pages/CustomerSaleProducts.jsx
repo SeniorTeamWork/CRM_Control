@@ -109,7 +109,9 @@ export function SaleProductList({ sale, returnRecords = [], onReturn = () => {} 
             const defectiveReturnLine = defectiveLines.find((line) => line.remainingQuantity > 0);
             const metaLine = group.lines.find(({ item }) => item.id || item.brand || item.category);
             const meta = metaLine?.item;
-            const priceBreakdown = (lines) => lines.map((line) => `${formatCurrency(line.unitPrice)} × ${line.quantity.toLocaleString("uz-UZ")}`).join(" · ");
+            // Sotuv paytida mahsulot oynasida tanlangan kurs bo'lsa, narx shu kurs bilan ham ko'rsatiladi.
+            const rateNote = (line) => (Number(line.item.usdRate) > 0 ? ` (${(line.unitPrice / Number(line.item.usdRate)).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}, 1$ = ${Number(line.item.usdRate).toLocaleString("ru-RU")})` : "");
+            const priceBreakdown = (lines) => lines.map((line) => `${formatCurrency(line.unitPrice)} × ${line.quantity.toLocaleString("uz-UZ")}${rateNote(line)}`).join(" · ");
             return (
               <div className="customer-sale-product-item customer-sale-product-group" key={group.identity}>
                 <div className="customer-sale-product-info">

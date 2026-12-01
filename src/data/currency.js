@@ -28,8 +28,8 @@ function saveCentralBankRateMeta(value) {
   try { window.localStorage.setItem(CENTRAL_BANK_META_KEY, JSON.stringify(value)); } catch { /* kesh saqlanmasa ham kurs ishlaydi */ }
 }
 
-export async function refreshCentralBankUsdRate() {
-  if (getCurrencyRateMode() === "manual") return getCentralBankRateMeta() || { source: "manual", date: "", diff: null };
+// Markaziy bank USD kursini oladi (hech narsani saqlamaydi).
+async function fetchCentralBankRateItem() {
   let rateItem = null;
   const failures = [];
   for (const url of [LOCAL_CENTRAL_BANK_USD_URL, CENTRAL_BANK_USD_URL]) {
@@ -59,6 +59,26 @@ export async function refreshCentralBankUsdRate() {
     }
   }
   if (!rateItem) throw new Error(failures.join(" · ") || "CBU kursi olinmadi");
+  return rateItem;
+}
+
+const parseRateItem = (rateItem) => {
+  const nominal = Number(String(rateItem.Nominal || "1").replace(",", ".")) || 1;
+  return {
+    usdRate: Number(String(rateItem.Rate).replace(/\s/g, "").replace(",", ".")) / nominal,
+    date: String(rateItem.Date || ""),
+    diff: Number(String(rateItem.Diff || "0").replace(/\s/g, "").replace(",", ".")) || 0,
+  };
+};
+
+// Global valyuta sozlamasiga tegmasdan joriy CBU kursini qaytaradi (masalan, POS mahsulot oynasining o'z kursi uchun).
+export async function fetchCentralBankUsdRate() {
+  return parseRateItem(await fetchCentralBankRateItem());
+}
+
+export async function refreshCentralBankUsdRate() {
+  if (getCurrencyRateMode() === "manual") return getCentralBankRateMeta() || { source: "manual", date: "", diff: null };
+  const rateItem = await fetchCentralBankRateItem();
 
   // Yangilash vaqtida qo'lda rejim tanlangan bo'lsa, so'rov natijasi qo'lda kiritilgan qiymatni bosib ketmasin.
   if (getCurrencyRateMode() === "manual") return getCentralBankRateMeta() || { source: "manual", date: "", diff: null };

@@ -57,6 +57,7 @@ export function CartPanelContent({
   discountAmt,
   total,
   handleCheckout,
+  anonymousSale = false,
   handleOpenReceipt,
   onSaveDraft,
   onReserveOrder,
@@ -382,6 +383,7 @@ export function CartPanelContent({
           paidAmount={paidAmount}
           onConfirm={confirmPayment}
           onClose={closePayment}
+          anonymous={anonymousSale}
         />
       ) : (
       <section className="pos-cart-section pos-order-panel" aria-label={tx("Buyurtma ma'lumotlari")}>
@@ -417,7 +419,7 @@ export function CartPanelContent({
             <input
               id="pos-customer-name"
               type="text"
-              placeholder={tx("Ism (majburiy)")}
+              placeholder={tx("Ism (ixtiyoriy)")}
               value={customerName}
               onChange={(e) => {
                 setCustomerName(String(e.target.value).trimStart().replace(/\s+/g, " ").split(" ").map((word) => word ? word[0].toLocaleUpperCase("uz-UZ") + word.slice(1).toLocaleLowerCase("uz-UZ") : "").join(" "));

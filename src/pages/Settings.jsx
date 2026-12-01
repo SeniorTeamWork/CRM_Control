@@ -37,15 +37,14 @@ const capitalizeName = (value) => String(value || "").replace(/(^|[\s-])(\p{L})/
 function PasswordInput({ className = "", ...props }) {
   const [visible, setVisible] = useState(false);
   return (
-    <div className={`relative ${className}`}>
-      <input {...props} type={visible ? "text" : "password"} className="input-base" style={{ paddingRight: 44 }} />
+    <div className={className} style={{ position: "relative", display: "block", width: "100%" }}>
+      <input {...props} type={visible ? "text" : "password"} className="input-base" style={{ paddingRight: 44, width: "100%" }} />
       <button
         type="button"
         onClick={() => setVisible((value) => !value)}
         aria-label={tx(visible ? "Parolni yashirish" : "Parolni ko'rsatish")}
         title={tx(visible ? "Parolni yashirish" : "Parolni ko'rsatish")}
-        className="absolute inset-y-0 right-0 flex items-center px-3"
-        style={{ color: "var(--text-muted)" }}
+        style={{ position: "absolute", top: "50%", right: 8, transform: "translateY(-50%)", display: "flex", alignItems: "center", justifyContent: "center", width: 32, height: 32, padding: 0, margin: 0, border: 0, background: "transparent", cursor: "pointer", color: "var(--text-muted)" }}
       >
         {visible ? <EyeOff size={17} /> : <Eye size={17} />}
       </button>

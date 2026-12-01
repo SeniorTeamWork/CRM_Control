@@ -68,6 +68,7 @@ const defectSaleRows = (product) => {
     defectStatus: "Brak",
     defectReason: defect.reason || "",
     defectPrice: Number(defect.salePrice ?? defect.sellingPrice ?? product.defectSalePrice ?? product.defectPrice ?? defect.unitPrice ?? defect.price ?? product.price ?? product.cost ?? 0),
+    defectCost: Number(defect.unitPrice ?? defect.price ?? product.defectUnitPrice ?? product.cost ?? 0),
   })).filter((row) => row.defectLotQuantity > 0);
   const recordedQuantity = defects.reduce((sum, defect) => sum + Math.max(0, Number(defect.quantity) || 0), 0);
   const unrecordedQuantity = Math.max(0, Number(product?.defectiveStock || 0) - recordedQuantity);
@@ -78,6 +79,7 @@ const defectSaleRows = (product) => {
     defectStatus: "Brak",
     defectReason: "",
     defectPrice: Number(product.defectSalePrice ?? product.defectPrice ?? product.price ?? product.cost ?? 0),
+    defectCost: Number(product.defectUnitPrice ?? product.cost ?? 0),
   });
   return rows;
 };
@@ -303,6 +305,8 @@ export default function POS({ cartWindowOpen = false, onCartWindowChange, draftK
   const [addressError, setAddressError] = useState("");
 
   const [paymentOpen, setPaymentOpen] = useState(false);
+  // Ism va telefon kiritilmagan oddiy sotuv: to'lov paneli qisqa ko'rinishda (qarzsiz) ochiladi, mijoz "Ismsiz" deb saqlanadi.
+  const anonymousSale = !customerName.trim() && !String(customerPhone || "").trim() && !orderMode && !activeReservationOrderId;
   const [saveDraftOpen, setSaveDraftOpen] = useState(false);
   const [reserveConfirmOpen, setReserveConfirmOpen] = useState(false);
   const [advancePayment, setAdvancePayment] = useState(() => initialOrderDraft?.advancePayment ? String(initialOrderDraft.advancePayment) : "");
@@ -543,13 +547,18 @@ export default function POS({ cartWindowOpen = false, onCartWindowChange, draftK
      ADD TO CART
   ===================================================== */
 
-  const addToCart = (p, quantity = 1, selectedDefects = []) => {
+  // options.price — sotuvchi oynada o'zgartirgan bir birlik narxi (aks holda mahsulot narxi olinadi).
+  const addToCart = (p, quantity = 1, selectedDefects = [], options = {}) => {
     const mainQuantity = Math.floor(Number(quantity));
+    const customPrice = (value) => (value === undefined || value === null || value === "" || !Number.isFinite(Number(value)) || Number(value) < 0 ? undefined : Number(value));
+    // Mahsulot oynasida tanlangan valyuta kursi (asosiy kursdan alohida) tovar bilan birga saqlanadi.
+    const rateFields = (source) => (Number(source?.usdRate) > 0 ? { usdRate: Number(source.usdRate), priceCurrency: source.priceCurrency === "USD" ? "USD" : "UZS", rateSource: source.rateSource || "" } : {});
     const lines = [];
-    if (Number.isFinite(mainQuantity) && mainQuantity > 0) lines.push({ product: p, quantity: mainQuantity });
-    (Array.isArray(selectedDefects) ? selectedDefects : []).forEach(({ product, quantity: defectQuantity }) => {
+    if (Number.isFinite(mainQuantity) && mainQuantity > 0) lines.push({ product: p, quantity: mainQuantity, price: customPrice(options.price), rate: rateFields(options) });
+    (Array.isArray(selectedDefects) ? selectedDefects : []).forEach((selected) => {
+      const { product, quantity: defectQuantity, price } = selected;
       const requested = Math.floor(Number(defectQuantity));
-      if (product && Number.isFinite(requested) && requested > 0) lines.push({ product, quantity: requested });
+      if (product && Number.isFinite(requested) && requested > 0) lines.push({ product, quantity: requested, price: customPrice(price), rate: rateFields(selected) });
     });
     if (!lines.length) return false;
 
@@ -578,17 +587,18 @@ export default function POS({ cartWindowOpen = false, onCartWindowChange, draftK
         const cartKey = posCartKeyFor(item.id, addressId, defectLine ? item.defectId : null);
         const existing = next.find((entry) => entry.cartKey === cartKey);
         if (existing) {
-          return next.map((entry) => entry.cartKey === cartKey ? { ...entry, qty: entry.qty + line.quantity } : entry);
+          return next.map((entry) => entry.cartKey === cartKey ? { ...entry, qty: entry.qty + line.quantity, ...(line.price !== undefined ? { price: line.price } : {}), ...line.rate } : entry);
         }
         return [...next, {
           id: item.id,
           cartKey,
           addressId,
           name: item.name,
-          price: Number(defectLine ? item.defectPrice : item.price),
+          price: line.price !== undefined ? line.price : Number(defectLine ? item.defectPrice : item.price),
           image: item.image,
           qty: line.quantity,
           discount: 0,
+          ...line.rate,
           ...(defectLine ? { defectId: item.defectId, defectStatus: item.defectStatus, defectReason: item.defectReason, isDefectSale: true } : {}),
         }];
       }, [...previous]);
@@ -609,8 +619,8 @@ export default function POS({ cartWindowOpen = false, onCartWindowChange, draftK
     setQuickAddInitialDefectId(null);
   };
 
-  const confirmQuickAdd = (quantity, defectLines = []) => {
-    if (addToCart(quickAddProduct, quantity, defectLines)) setQuickAddProduct(null);
+  const confirmQuickAdd = (quantity, defectLines = [], options = {}) => {
+    if (addToCart(quickAddProduct, quantity, defectLines, options)) setQuickAddProduct(null);
   };
 
   /* =====================================================
@@ -975,16 +985,7 @@ export default function POS({ cartWindowOpen = false, onCartWindowChange, draftK
       return;
     }
 
-    const trimmedName =
-      customerName.trim();
-
-    if (!trimmedName) {
-      setCustomerError(
-        "Avval mijoz ismini kiriting!"
-      );
-      return;
-    }
-
+    // Mijoz ismi majburiy emas: kiritilmasa "Ismsiz" deb yoziladi.
     if (customerPhone && !/^\d{9}$/.test(customerPhone)) {
       setCustomerError("Telefon raqamini 9 ta raqam bilan kiriting.");
       return;
@@ -1041,18 +1042,8 @@ export default function POS({ cartWindowOpen = false, onCartWindowChange, draftK
       return;
     }
 
-    const trimmedName =
-      customerName.trim();
-
     const trimmedPhone =
       customerPhone.trim();
-
-    if (!trimmedName) {
-      setCustomerError(
-        "Iltimos, mijoz ismini kiriting!"
-      );
-      return;
-    }
 
     if (trimmedPhone && !/^\d{9}$/.test(trimmedPhone)) {
       setCustomerError("Telefon raqamini 9 ta raqam bilan kiriting.");
@@ -1061,7 +1052,8 @@ export default function POS({ cartWindowOpen = false, onCartWindowChange, draftK
 
     setCustomerError("");
     setAddressError("");
-    setPaymentAmount(activeReservedOrder ? "" : orderMode ? String(Math.round(total)) : "");
+    // Ismsiz sotuvda summa maydoniga to'liq summa avtomatik yoziladi; sotuvchi uni tahrirlab kamaytirishi mumkin.
+    setPaymentAmount(activeReservedOrder ? "" : orderMode || anonymousSale ? String(Math.round(total)) : "");
     setPaymentMethod("cash");
     setSelectedCardId("");
     setDebtDueDate(getDefaultDebtDueDate());
@@ -1086,17 +1078,27 @@ export default function POS({ cartWindowOpen = false, onCartWindowChange, draftK
     const currentReservations = readReservedQuantitiesByCondition(activeReservationOrderId);
     const insufficient = findInsufficientCartItem(cart, currentProducts, currentReservations, allowBorrow);
     if (insufficient) { setProductList(currentProducts); setPaymentError(`${insufficient.name}: band qilinmagan mahsulot yetarli emas. Miqdorni kamaytiring.`); return; }
-    const saleTotal = Math.round(total);
+    const grossSaleTotal = Math.round(total);
     const reservedOrder = activeReservationOrderId
       ? readOrders().find((order) => String(order.id) === String(activeReservationOrderId) && order.status === "reserved") || null
       : null;
-    const priorAdvanceAmount = Math.min(saleTotal, Math.max(0, Number(reservedOrder?.advancePayment || 0)));
-    const amount = paymentAmount === ""
-      ? 0
-      : Math.min(Math.max(0, saleTotal - priorAdvanceAmount), Math.max(0, Number(paymentAmount) || 0));
+    const priorAdvanceAmount = Math.min(grossSaleTotal, Math.max(0, Number(reservedOrder?.advancePayment || 0)));
+    // Sotuvchi jami summadan ko'p pul olishi mumkin: ortiqchasi ham qabul qilingan to'lov (daromad) sifatida yoziladi.
+    const grossDueAmount = Math.max(0, grossSaleTotal - priorAdvanceAmount);
+    // Ismsiz sotuvda summa avtomatik to'liq yoziladi; kamaytirilsa farqi qarz emas, chegirma bo'ladi.
+    const amount = anonymousSale && paymentAmount === "" ? grossDueAmount : paymentAmount === "" ? 0 : Math.max(0, Math.round(Number(paymentAmount) || 0));
+    const reportError = setPaymentError;
+    if (anonymousSale && grossDueAmount > 0 && amount <= 0) {
+      reportError("To'lov summasini kiriting.");
+      return;
+    }
+    const anonymousDiscount = anonymousSale ? Math.max(0, grossDueAmount - amount) : 0;
+    const saleTotal = grossSaleTotal - anonymousDiscount;
+    const dueAmount = Math.max(0, saleTotal - priorAdvanceAmount);
+    const overpaidAmount = Math.max(0, amount - dueAmount);
     const totalPaid = Math.min(saleTotal, priorAdvanceAmount + amount);
     if (totalPaid < saleTotal && !debtDueDate) {
-      setPaymentError("Qolgan qarzni qaytarish muddatini tanlang.");
+      reportError("Qolgan qarzni qaytarish muddatini tanlang.");
       return;
     }
     let receivingCard = null;
@@ -1104,13 +1106,13 @@ export default function POS({ cartWindowOpen = false, onCartWindowChange, draftK
       try {
         receivingCard = resolveReceivingCard(selectedCardId);
       } catch (cause) {
-        setPaymentError(cause.message);
+        reportError(cause.message);
         return;
       }
     }
     paymentSubmittingRef.current = true;
     const remainingDebt = Math.max(0, saleTotal - totalPaid);
-    const trimmedName = capitalizeCustomerName(customerName.trim());
+    const trimmedName = capitalizeCustomerName(customerName.trim()) || "Ismsiz";
     const trimmedPhone = customerPhone.trim();
     const typedAddress = deliveryAddress.trim();
 
@@ -1270,6 +1272,7 @@ export default function POS({ cartWindowOpen = false, onCartWindowChange, draftK
       amount: saleTotal,
       paidAmount: totalPaid,
       initialPaidAmount: amount,
+      ...(overpaidAmount > 0 ? { overpaidAmount } : {}),
       debtBalance: remainingDebt,
       debtDueDate: remainingDebt > 0 ? debtDueDate : "",
       status: totalPaid === 0 ? "debt" : remainingDebt > 0 ? "partial" : "paid",
@@ -1304,6 +1307,7 @@ export default function POS({ cartWindowOpen = false, onCartWindowChange, draftK
           price: Number(item.price),
           qty: Number(item.qty),
           ...(item.defectId ? { defectId: item.defectId, defectStatus: item.defectStatus, defectReason: item.defectReason, isDefectSale: true } : {}),
+          ...(Number(item.usdRate) > 0 ? { usdRate: Number(item.usdRate), priceCurrency: item.priceCurrency || "UZS", rateSource: item.rateSource || "", priceUsd: Math.round((Number(item.price) / Number(item.usdRate)) * 100) / 100 } : {}),
           total: Number(item.price) * Number(item.qty),
         };
       }),
@@ -1314,7 +1318,8 @@ export default function POS({ cartWindowOpen = false, onCartWindowChange, draftK
         Number(globalDiscount),
 
       discountAmount:
-        Number(discountAmt),
+        Number(discountAmt) + anonymousDiscount,
+      ...(anonymousDiscount > 0 ? { paymentDiscountAmount: anonymousDiscount } : {}),
 
       total: saleTotal,
 
@@ -1398,7 +1403,7 @@ export default function POS({ cartWindowOpen = false, onCartWindowChange, draftK
        SHOW SUCCESS
     ================================================= */
 
-    setPaidAmount(totalPaid);
+    setPaidAmount(priorAdvanceAmount + amount);
     setPaymentComplete(true);
     setShowPaymentAnimation(true);
     if (paymentSoundRef.current) {
@@ -1508,6 +1513,7 @@ export default function POS({ cartWindowOpen = false, onCartWindowChange, draftK
     total,
 
     handleCheckout,
+    anonymousSale,
     handleOpenReceipt,
     onSaveDraft: requestSaveSaleDraft,
     onReserveOrder: requestSaveOrder,
@@ -1640,6 +1646,10 @@ export default function POS({ cartWindowOpen = false, onCartWindowChange, draftK
                 ? reservedDefectQuantity(productId, p.defectId)
                 : Number(reservedStock.good?.[productId] || 0) + Number(reservedStock.defective?.[productId] || 0);
               const isOutOfStock = productAvailable === 0;
+              // Sotish mumkin bo'lgan braklar soni (mahsulot oynasidagi "Brak qo'shish" bilan bir xil hisob).
+              const defectCount = isDefectSale ? 0 : defectSaleRows(p).reduce((sum, row) => sum + Math.max(0, Math.floor(Number(row.defectLotQuantity) || 0)), 0);
+              // Karta faqat yaroqli ham, brak ham tugaganda xiralashadi; brak qolgan bo'lsa asl rangida turadi.
+              const isFullyOut = isOutOfStock && defectCount === 0;
 
               return (
                 <div
@@ -1648,7 +1658,7 @@ export default function POS({ cartWindowOpen = false, onCartWindowChange, draftK
                   className={`product-card ${inCart
                     ? "in-cart"
                     : ""
-                    } ${isOutOfStock
+                    } ${isFullyOut
                       ? "out-of-stock"
                       : ""
                     }`}
@@ -1673,6 +1683,7 @@ export default function POS({ cartWindowOpen = false, onCartWindowChange, draftK
                         <span className={`pos-product-stock ${productAvailable < 5 ? "low-stock" : ""}`}>
                           {tx(isOutOfStock ? "Tugagan" : isDefectSale ? `Brak qoldig'i: ${productAvailable} dona` : `Qoldiq: ${productAvailable} dona`)}
                         </span>
+                        {defectCount > 0 && <span className="pos-product-defects">{tx("Brak")}: {defectCount.toLocaleString("uz-UZ")} {tx("dona")}</span>}
                         {productReserved > 0 && <span className="pos-product-reserved">{tx("Band qilingan")}: {tx(productReserved)} {tx("dona")}</span>}
                       </div>
                     </div>
@@ -2178,14 +2189,14 @@ export default function POS({ cartWindowOpen = false, onCartWindowChange, draftK
       {showPaymentAnimation && createPortal(
         <PaymentSuccessAnimation
           amount={paidAmount}
-          remainingDebt={Math.max(0, Math.round(total) - paidAmount)}
+          remainingDebt={completedSale ? Math.max(0, Number(completedSale.debtBalance) || 0) : Math.max(0, Math.round(total) - paidAmount)}
         />,
         document.getElementById("main-modal-root") || document.body
       )}
 
       <Modal contentOnly open={reserveConfirmOpen} onClose={() => setReserveConfirmOpen(false)} title="Band qilishni tasdiqlang" subtitle="Mahsulotlar buyurtma uchun band qilinadi" icon={FiBookmark} width={480}>
         <div className="pos-save-draft-summary">
-          <div><span>{tx("Mijoz")}</span><strong>{customerName.trim() || "Ism kiritilmagan"}</strong></div>
+          <div><span>{tx("Mijoz")}</span><strong>{customerName.trim() || tx("Ismsiz")}</strong></div>
           <div><span>{tx("Telefon")}</span><strong>{customerPhone ? `+998 ${formatUzPhone(customerPhone)}` : "Kiritilmagan"}</strong></div>
           <div><span>{tx("Savdo ochilgan vaqt")}</span><strong>{new Intl.DateTimeFormat("uz-UZ", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Tashkent" }).format(new Date(draftOpenedAt || Date.now()))}</strong></div>
           <div><span>{tx("Mahsulotlar")}</span><strong>{cartProductCount}{tx("xil ·")}{cart.reduce((sum, item) => sum + Number(item.qty || 0), 0)}{tx("dona")}</strong></div>
@@ -2208,7 +2219,7 @@ export default function POS({ cartWindowOpen = false, onCartWindowChange, draftK
 
       <Modal contentOnly open={saveDraftOpen} onClose={() => setSaveDraftOpen(false)} title="Sotuvni saqlashni tasdiqlang" subtitle="Savat keyin davom ettirish uchun Qoralamaga saqlanadi" icon={FiShoppingCart} width={480}>
         <div className="pos-save-draft-summary">
-          <div><span>{tx("Mijoz")}</span><strong>{customerName.trim() || "Ism kiritilmagan"}</strong></div>
+          <div><span>{tx("Mijoz")}</span><strong>{customerName.trim() || tx("Ismsiz")}</strong></div>
           <div><span>{tx("Telefon")}</span><strong>{customerPhone ? `+998 ${formatUzPhone(customerPhone)}` : "Kiritilmagan"}</strong></div>
           <div><span>{tx("Savdo ochilgan vaqt")}</span><strong>{new Intl.DateTimeFormat("uz-UZ", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Tashkent" }).format(new Date(draftOpenedAt || Date.now()))}</strong></div>
           <div><span>{tx("Mahsulotlar")}</span><strong>{cartProductCount}{tx("xil ·")}{cart.reduce((sum, item) => sum + Number(item.qty || 0), 0)}{tx("dona")}</strong></div>

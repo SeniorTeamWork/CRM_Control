@@ -3866,6 +3866,7 @@ html[data-theme="dark"] .pos-container.pos-split-layout .pos-cart-items-footer .
 .pos-container .pos-payment-card-fields p { margin: 0; color: var(--cart-muted); font-size: 10px; line-height: 1.4; }
 .pos-container .pos-payment-error { margin: 8px 0 0; }
 .pos-container .pos-payment-footer { flex: 0 0 auto; padding-top: 8px; }
+.pos-container .pos-payment-footer-method { display: grid; gap: 8px; margin-bottom: 10px; }
 .pos-container .pos-payment-submit { display: flex; align-items: center; justify-content: center; gap: 7px; width: 100%; min-height: 42px; border: 0; border-radius: 7px; background: #0ab983; color: #fff; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
 .pos-container .pos-payment-submit:hover:not(:disabled) { background: #079b70; }
 .pos-container .pos-payment-submit:disabled { opacity: .5; cursor: not-allowed; }
@@ -4064,6 +4065,9 @@ html[data-theme="dark"] .pos-faceid-copy strong { color: #f8fafc; }
 .pos-container.pos-split-layout .pos-product-reserved { padding: 3px 6px; border-radius: 6px; background: #fff6e5; color: #a65d00; font-size: 10px; line-height: 1.2; white-space: nowrap; }
 .pos-container.pos-split-layout .pos-reservation-note { margin: 8px 0 0; padding: 10px 12px; border-radius: 10px; background: var(--brand-light); color: var(--text-secondary); font-size: 11px; line-height: 1.45; }
 html[data-theme="dark"] .pos-container.pos-split-layout .pos-product-reserved { background: #45351c; color: #ffd27d; }
+/* POS kartasi: braklar soni */
+.pos-container.pos-split-layout .pos-product-defects { padding: 3px 6px; border-radius: 6px; background: var(--danger-light, #fdecec); color: var(--danger, #dc2626); font-size: 10px; font-weight: 600; line-height: 1.2; white-space: nowrap; }
+html[data-theme="dark"] .pos-container.pos-split-layout .pos-product-defects { background: #4a1f24; color: #ff9b9b; }
 
 /* Mahsulot qidiruvi va kategoriya filtri bitta qatorda: qidiruv kengroq, filtr ixchamroq.
    Yangi sotuv, Qo'shimcha sotuv, Qoralama va Buyurtmalar oynalarida bir xil ishlaydi. */
