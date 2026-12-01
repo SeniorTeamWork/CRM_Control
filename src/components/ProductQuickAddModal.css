@@ -21,12 +21,14 @@
 
 .pq-body { padding: 0 28px 20px; overflow-y: auto; min-height: 0; display: grid; gap: 18px; }
 
-.pq-info { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.pq-info { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
 .pq-info-card { display: flex; align-items: center; gap: 14px; min-width: 0; padding: 14px 16px; border-radius: 16px; background: var(--brand-light); }
 .pq-info-icon { width: 48px; height: 48px; flex-shrink: 0; display: grid; place-items: center; border-radius: 50%; background: var(--surface); color: var(--brand); }
 .pq-info-card > div { display: grid; gap: 3px; min-width: 0; }
 .pq-info-card small { color: var(--brand); font-size: 13px; opacity: .85; }
 .pq-info-card strong { font-size: 17px; font-weight: 750; color: var(--text-primary); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.pq-info-card .pq-info-sub { font-style: normal; font-size: 12px; font-weight: 600; color: var(--danger); }
+@media (max-width: 1100px) { .pq-info { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .pq-meta { margin: -6px 0 0; display: flex; flex-wrap: wrap; gap: 6px 20px; color: var(--text-muted); font-size: 12px; }
 .pq-meta b { color: var(--text-secondary); font-weight: 600; }
 
@@ -98,7 +100,7 @@
 
 /* Pastki paneldagi miqdor nusxalari (Tovar / Brak) — savatga qo'shish tugmasi yonida */
 .pq-footer { align-items: flex-end; }
-.pq-footer-qty { display: flex; align-items: flex-end; gap: 12px; margin-left: auto; min-width: 0; }
+.pq-footer-qty { display: flex; align-items: flex-start; gap: 12px; margin-left: auto; min-width: 0; }
 .pq-footer-qty-item { display: grid; gap: 4px; width: 150px; }
 .pq-footer-qty-item > span { padding-left: 2px; color: var(--text-secondary); font-size: 12px; font-weight: 700; white-space: nowrap; }
 .pq-footer-qty-item.is-defect > span { color: var(--danger); }
@@ -115,3 +117,18 @@
 }
 .pq-footer-qty-item > small { padding-left: 2px; color: var(--text-muted); font-size: 11px; white-space: nowrap; }
 .pq-footer-qty-item > small.is-warning { color: var(--warning, #b45309); font-weight: 600; }
+/* Brak tan narxi maydoni — sarg'ish rangda ajralib tursin */
+.pq-field.is-warm, .pq-field.is-readonly.is-warm { border-color: #f5d27a; background: #fff6d9; }
+.pq-field.is-warm input { color: #8a5a00; }
+.pq-field.is-warm > span { color: #b07a10; }
+html[data-theme="dark"] .pq-field.is-warm { border-color: #7a5a14; background: #3a2e12; }
+html[data-theme="dark"] .pq-field.is-warm input { color: #ffd77a; }
+html[data-theme="dark"] .pq-field.is-warm > span { color: #e0b552; }
+
+/* Tan narxidan past narx — maydon to'liq qizil bo'ladi */
+.pq-field.is-loss, .pq-field.is-loss:focus-within { border-color: var(--danger); background: #fdecec; }
+.pq-field.is-loss:focus-within { box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 18%, transparent); }
+.pq-field.is-loss input, .pq-field.is-loss > span { color: var(--danger); }
+html[data-theme="dark"] .pq-field.is-loss { background: #3b1518; }
+
+.pq-cell > small.is-profit { color: var(--success, #059669); font-weight: 600; }

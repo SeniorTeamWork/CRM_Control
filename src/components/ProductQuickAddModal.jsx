@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Box, ChevronRight, Droplet, Layers, Minus, Package, Plus, ShoppingCart, X } from "lucide-react";
+import { Box, Droplet, Layers, Minus, Package, Plus, ShoppingCart, Warehouse, X } from "lucide-react";
 import { useLanguage } from "../context/LanguageContext";
 import { translateText as tx } from "../locales/translateText";
 import { getCurrencySettings } from "../data/currency";
@@ -23,7 +23,6 @@ const toTime = (value) => {
   return Number.isFinite(time) ? time : 0;
 };
 
-const usdText = (base, rate) => (rate > 0 ? (Number(base || 0) / rate).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "—");
 // Oynaning o'z valyutasi: asosiy (topbar) valyutaga tegmaydi. Narxlar bazada doim so'mda saqlanadi.
 const createMoney = (code, rate) => {
   const usd = code === "USD" && rate > 0;
@@ -42,12 +41,51 @@ const createMoney = (code, rate) => {
   };
 };
 
+// "1234567.5" → "1,234,567.5": butun qismi vergul bilan guruhlanadi, kasr qismi o'zgarmaydi.
+const groupDigits = (text) => {
+  const raw = String(text);
+  const sign = raw.startsWith("-") ? "-" : "";
+  const [whole, ...rest] = raw.replace(/-/g, "").split(".");
+  const grouped = whole.replace(/^0+(?=\d)/, "").replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  return sign + (rest.length ? `${grouped}.${rest.join("")}` : grouped);
+};
+
+// Foiz maydoni: yozayotganda matn saqlanadi, chiqqanda 2 xonali kasrga keltiriladi.
+function PercentField({ id, value, onChange, readOnly = false, invalid = false, ariaLabel, allowNegative = false, className = "" }) {
+  const [draft, setDraft] = useState(null);
+  const shown = draft ?? (Number.isFinite(value) ? value.toFixed(2) : "");
+  return (
+    <div className={`pq-field${readOnly ? " is-readonly" : ""}${invalid ? " is-invalid" : ""}${className ? ` ${className}` : ""}`}>
+      <input
+        id={id}
+        type="text"
+        inputMode="decimal"
+        value={shown}
+        readOnly={readOnly}
+        tabIndex={readOnly ? -1 : undefined}
+        aria-label={ariaLabel}
+        placeholder={readOnly ? "—" : "0"}
+        onFocus={(event) => { if (!readOnly) { setDraft(shown); event.target.select(); } }}
+        onChange={(event) => {
+          const raw = event.target.value.replace(",", ".");
+          const sign = allowNegative && raw.trim().startsWith("-") ? "-" : "";
+          const text = sign + raw.replace(/[^\d.]/g, "");
+          setDraft(text);
+          if (/\d/.test(text) && Number.isFinite(Number(text))) onChange?.(Number(text));
+        }}
+        onBlur={() => setDraft(null)}
+      />
+      <span>%</span>
+    </div>
+  );
+}
+
 // Pul maydoni: yozayotganda matn o'zgarmaydi (USD kasr qismi yo'qolmaydi), chiqqanda tanlangan valyutada formatlanadi.
-function MoneyField({ id, value, onChange, money, readOnly = false, invalid = false, ariaLabel }) {
+function MoneyField({ id, value, onChange, money, readOnly = false, invalid = false, ariaLabel, className = "", allowNegative = false }) {
   const [draft, setDraft] = useState(null);
   const shown = draft ?? (value === "" || value === null || value === undefined ? "" : money.plain(value));
   return (
-    <div className={`pq-field${readOnly ? " is-readonly" : ""}${invalid ? " is-invalid" : ""}`}>
+    <div className={`pq-field${readOnly ? " is-readonly" : ""}${invalid ? " is-invalid" : ""}${className ? ` ${className}` : ""}`}>
       <input
         id={id}
         type="text"
@@ -58,9 +96,26 @@ function MoneyField({ id, value, onChange, money, readOnly = false, invalid = fa
         aria-label={ariaLabel}
         onFocus={(event) => { if (!readOnly) { setDraft(shown); event.target.select(); } }}
         onChange={(event) => {
-          const text = event.target.value.replace(/[^\d.,]/g, "").replace(/,/g, "");
-          setDraft(text);
-          onChange?.(text === "" ? "" : money.toBase(text));
+          const input = event.target;
+          const caret = input.selectionStart ?? input.value.length;
+          // Kursorgacha nechta raqam/nuqta bor — formatlangandan keyin kursor shu joyda qolsin.
+          const keptBeforeCaret = input.value.slice(0, caret).replace(/[^\d.-]/g, "").length;
+          // Minus faqat boshida va ruxsat berilgan maydonda — tan narxidan past narx yozish uchun.
+          const sign = allowNegative && input.value.trim().startsWith("-") ? "-" : "";
+          const text = sign + input.value.replace(/[^\d.,]/g, "").replace(/,/g, "");
+          const formatted = groupDigits(text);
+          setDraft(formatted);
+          if (text !== "-") onChange?.(text === "" ? "" : money.toBase(text));
+          requestAnimationFrame(() => {
+            if (document.activeElement !== input) return;
+            let seen = 0;
+            let position = 0;
+            while (position < formatted.length && seen < keptBeforeCaret) {
+              if (/[\d.-]/.test(formatted[position])) seen += 1;
+              position += 1;
+            }
+            input.setSelectionRange(position, position);
+          });
         }}
         onBlur={() => setDraft(null)}
       />
@@ -83,6 +138,7 @@ function Stepper({ id, value, onChange, min, max, disabled, inputRef, label }) {
 export default function ProductQuickAddModal({ product, suppliers, quantity, onQuantityChange, onAdd, defectRows = [], initialDefectId = null, onClose, allowBeyondStock = false }) {
   useLanguage();
   const quantityRef = useRef(null);
+  const submitRef = useRef(null);
   // Oynaning o'z valyutasi va kursi: boshlang'ich kurs asosiy kursdan olinadi, lekin bu yerda o'zgartirilsa asosiy kurs o'zgarmaydi.
   const [view, setView] = useState(() => ({ code: "UZS", rate: Number(getCurrencySettings().usdRate) || 0, source: "global" }));
   const [rateDialogOpen, setRateDialogOpen] = useState(false);
@@ -113,7 +169,6 @@ export default function ProductQuickAddModal({ product, suppliers, quantity, onQ
   const [salePrice, setSalePrice] = useState(basePrice);
   const [defectSalePrice, setDefectSalePrice] = useState(defectBasePrice);
   const [defectQuantityText, setDefectQuantityText] = useState("0");
-  const [liquidityDraft, setLiquidityDraft] = useState(null);
 
   const receipts = readList("crm_supplier_receipts")
     .map((receipt) => ({
@@ -131,7 +186,17 @@ export default function ProductQuickAddModal({ product, suppliers, quantity, onQ
   useEffect(() => {
     quantityRef.current?.focus();
     // Ustida "Dollar kursi" oynasi ochiq bo'lsa, Escape faqat o'sha oynani yopadi.
-    const closeOnEscape = (event) => { if (event.key === "Escape" && !document.querySelector(".currency-rate-modal")) onClose(); };
+    const closeOnEscape = (event) => {
+      if (document.querySelector(".currency-rate-modal")) return;
+      if (event.key === "Escape") { onClose(); return; }
+      // Enter — "Savatga qo'shish" bilan bir xil (tugma, likvidlik maydoni va IME yozuvidan tashqari).
+      if (event.key === "Enter" && !event.isComposing && !event.defaultPrevented) {
+        const target = event.target;
+        if (target?.closest?.("button, a, select, textarea")) return;
+        event.preventDefault();
+        submitRef.current?.();
+      }
+    };
     document.addEventListener("keydown", closeOnEscape);
     return () => {
       document.removeEventListener("keydown", closeOnEscape);
@@ -165,21 +230,30 @@ export default function ProductQuickAddModal({ product, suppliers, quantity, onQ
     return rowQty > 0 ? [{ product: row, quantity: rowQty, price: defectSalePriceValue, ...rateInfo }] : [];
   });
 
-  const mainCostTotal = mainQuantity * unitCost;
   const mainSaleTotal = mainQuantity * salePriceValue;
   const defectCostTotal = selectedDefectQuantity * defectUnitCost;
   const defectSaleTotal = selectedDefectQuantity * defectSalePriceValue;
   const grandTotal = mainSaleTotal + defectSaleTotal;
+  // Foyda: tanlangan yaroqli va braklar bo'yicha sotuv summasi − tan narxi; foiz sotuv summasiga nisbatan (marja).
+  const unitProfit = salePriceValue - unitCost;
+  // Miqdor hali kiritilmagan bo'lsa (0 / bo'sh), hisob-kitob 1 dona bo'yicha ko'rsatiladi — ustama va foiz darhol ishlaydi.
+  const calcQuantity = mainQuantity > 0 ? mainQuantity : selectedDefectQuantity > 0 ? 0 : 1;
+  const calcSaleTotal = calcQuantity * salePriceValue + defectSaleTotal;
+  const totalCost = calcQuantity * unitCost + defectCostTotal;
+  const saleProfit = calcSaleTotal - totalCost;
+  const saleMargin = calcSaleTotal > 0 ? (saleProfit / calcSaleTotal) * 100 : 0;
+  // Yaroqli tovar narxi tan narxidan past yoki umumiy foyda manfiy — ustama va foiz maydonlari qizil bo'ladi.
+  const belowCost = unitProfit < 0 || saleProfit < 0;
   const totalCount = mainQuantity + selectedDefectQuantity;
-
-  const liquidity = unitCost > 0 ? ((salePriceValue - unitCost) / unitCost) * 100 : 0;
-  const liquidityShown = liquidityDraft ?? (unitCost > 0 ? liquidity.toFixed(2) : "");
-  const applyLiquidity = () => {
-    const percent = Number(String(liquidityDraft ?? liquidityShown).replace(",", "."));
-    if (!Number.isFinite(percent) || unitCost <= 0) return;
-    setSalePrice(Math.max(0, Math.round(unitCost * (1 + percent / 100))));
-    setLiquidityDraft(null);
+  // Foiz kiritilsa, yaroqli tovar sotuv narxi shunday qo'yiladiki, umumiy foyda sotuv summasining shu foizi bo'lsin:
+  // (S·n + brakSotuv − tanNarx) / (S·n + brakSotuv) = m  ⇒  S = (tanNarx / (1 − m) − brakSotuv) / n
+  const applyMargin = (percent) => {
+    const share = Number(percent) / 100;
+    if (!(calcQuantity > 0) || !Number.isFinite(share) || share >= 1) return;
+    const nextPrice = (totalCost / (1 - share) - defectSaleTotal) / calcQuantity;
+    setSalePrice(Math.max(0, Math.round(nextPrice)));
   };
+
 
   // USD tanlanganda yoki kurs bosilganda "Dollar kursi" oynasi shu oyna ustida, markazda ochiladi.
   const openUsdRate = () => setRateDialogOpen(true);
@@ -198,7 +272,9 @@ export default function ProductQuickAddModal({ product, suppliers, quantity, onQ
   const mainReady = mainQuantity > 0 && canSell && salePriceValue > 0;
   const defectReady = selectedDefectLines.length > 0 && defectSalePriceValue > 0;
   // Narx kiritilmagan qator bo'lsa savatga qo'shilmaydi (0 so'mlik sotuv bo'lib qolmasin).
+  const submitAdd = () => { if (canAdd) onAdd(canSell ? mainQuantity : 0, selectedDefectLines, { price: salePriceValue, ...rateInfo }); };
   const canAdd = (mainReady || defectReady) && !(mainQuantity > 0 && canSell && salePriceValue <= 0) && !(selectedDefectQuantity > 0 && defectSalePriceValue <= 0);
+  submitRef.current = submitAdd;
 
   return createPortal(
     <div className="crm-content-modal product-quick-backdrop" onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
@@ -220,11 +296,13 @@ export default function ProductQuickAddModal({ product, suppliers, quantity, onQ
 
         <div className="pq-body">
           <div className="pq-info">
+            {/* Ombordagi qoldiq: yaroqli soni katta, braklar soni ostida kichikroq. */}
+            <div className="pq-info-card"><span className="pq-info-icon"><Warehouse size={22} /></span><div><small>{tx("Omborda bor")}</small><strong>{stock.toLocaleString()} {tx("ta")} {tx(isDefectProduct ? "brak" : "yaroqli")}</strong>{!isDefectProduct && <em className="pq-info-sub">{tx("Brak")}: {defectStock.toLocaleString()} {tx("ta")}</em>}</div></div>
             {/* Tovarning bir birlik olingan (tan) narxi. */}
             <div className="pq-info-card"><span className="pq-info-icon"><Box size={22} /></span><div><small>{tx("Olingan narxi")}</small><strong>{unitCost > 0 ? money.fmt(unitCost) : "—"}</strong></div></div>
             <div className="pq-info-card"><span className="pq-info-icon"><Package size={22} /></span><div><small>{tx("Sotiladigan narxi")}</small><strong>{money.fmt(basePrice)}</strong></div></div>
             {/* Tanlangan yaroqli va brak miqdorlarining jami tan narxi (olingan narx). */}
-            <div className="pq-info-card"><span className="pq-info-icon"><Layers size={22} /></span><div><small>{tx("Umumiy tan narxi")}</small><strong>{money.fmt(mainCostTotal + defectCostTotal)}</strong></div></div>
+            <div className="pq-info-card"><span className="pq-info-icon"><Layers size={22} /></span><div><small>{tx("Umumiy tan narxi")}</small><strong>{money.fmt(totalCost)}</strong></div></div>
           </div>
           {(product.brand || supplierName || product.sku || product.category || isDefectProduct) && (
             <p className="pq-meta">
@@ -237,24 +315,21 @@ export default function ProductQuickAddModal({ product, suppliers, quantity, onQ
 
           <div className="pq-grid">
             <div className="pq-cell">
-              <label htmlFor="pq-liquidity">{tx("Likvidlik (%)")}</label>
-              <div className="pq-liquidity">
-                <div className={`pq-field${unitCost <= 0 ? " is-readonly" : ""}`}>
-                  <input id="pq-liquidity" type="text" inputMode="decimal" value={liquidityShown} readOnly={unitCost <= 0} placeholder="0" onChange={(event) => setLiquidityDraft(event.target.value.replace(/[^\d.,-]/g, ""))} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); applyLiquidity(); } }} onBlur={() => { if (liquidityDraft === "") setLiquidityDraft(null); }} />
-                </div>
-                <button type="button" className="pq-apply" onClick={applyLiquidity} disabled={unitCost <= 0 || liquidityDraft === null} aria-label={tx("Foizni narxga qo'llash")} title={tx("Foizni narxga qo'llash")}><ChevronRight size={18} /></button>
-              </div>
-              {unitCost <= 0 && <small>{tx("Tan narxi kiritilmagan")}</small>}
+              <label htmlFor="pq-markup">{tx("Ustiga qo'yilgan narx")}</label>
+              {/* Bir donaga tan narxi ustiga qancha qo'yilgan; o'zgartirilsa sotuv narxi = tan narxi + shu summa. */}
+              <MoneyField money={money} id="pq-markup" allowNegative className={belowCost ? "is-loss" : ""} value={unitProfit} invalid={belowCost} onChange={(value) => setSalePrice(value === "" ? (unitCost > 0 ? unitCost : "") : Math.max(0, unitCost + Number(value)))} ariaLabel={tx("Ustiga qo'yilgan narx")} />
+              {unitCost <= 0 ? <small>{tx("Tan narxi kiritilmagan")}</small> : unitProfit < 0 ? <small className="is-danger">{tx("Tan narxidan past")}</small> : null}
+            </div>
+            {/* Shu sotuvdan daromad: tan narxisiz, sotuv narxining necha foizi foyda. */}
+            <div className="pq-cell">
+              <label htmlFor="pq-margin">{tx("Umumiy daromad (%)")}</label>
+              <PercentField id="pq-margin" allowNegative className={belowCost ? "is-loss" : ""} value={calcSaleTotal > 0 ? saleMargin : NaN} readOnly={calcQuantity <= 0} invalid={belowCost} onChange={applyMargin} ariaLabel={tx("Umumiy daromad (%)")} />
+              <small>{tx("Sotuv narxidan foyda ulushi")}</small>
             </div>
             <div className="pq-cell">
-              <label htmlFor="pq-liquidity-usd">{tx("Likvidlik narxi, v. da")}</label>
-              <div className="pq-field is-readonly"><input id="pq-liquidity-usd" type="text" readOnly tabIndex={-1} value={usdText(salePriceValue, rate)} /><span>$</span></div>
-              <small className="is-note">{tx("Tex. likvidlik narxi")}: {usdText(basePrice, rate)}</small>
-            </div>
-            <div className="pq-cell">
-              <label htmlFor="pq-total-usd">{tx("Umumiy narx, $")}</label>
-              <div className="pq-field is-readonly"><input id="pq-total-usd" type="text" readOnly tabIndex={-1} value={usdText(mainCostTotal, rate)} /><span>$</span></div>
-              <small>{mainQuantity} {tx("ta")} × {usdText(unitCost, rate)} $</small>
+              <label htmlFor="pq-profit">{tx("Sof foyda")}</label>
+              <MoneyField money={money} id="pq-profit" value={saleProfit} readOnly invalid={saleProfit < 0} ariaLabel={tx("Sof foyda")} />
+              <small>{money.fmt(calcSaleTotal)} − {money.fmt(totalCost)}</small>
             </div>
             <div className="pq-cell pq-cell-spacer" aria-hidden="true" />
             <div className="pq-cell pq-cell-spacer" aria-hidden="true" />
@@ -267,7 +342,7 @@ export default function ProductQuickAddModal({ product, suppliers, quantity, onQ
               </div>
               <div className="pq-cell">
                 <label htmlFor="pq-defect-cost">{tx("Tan narxi")}</label>
-                <MoneyField money={money} id="pq-defect-cost" value={defectUnitCost} readOnly ariaLabel={tx("Brak tan narxi")} />
+                <MoneyField money={money} id="pq-defect-cost" className="is-warm" value={defectUnitCost} readOnly ariaLabel={tx("Brak tan narxi")} />
               </div>
               <div className="pq-cell">
                 <label htmlFor="pq-defect-cost-total">{tx("Brak umumiy narxi")}</label>
@@ -302,16 +377,19 @@ export default function ProductQuickAddModal({ product, suppliers, quantity, onQ
             <div className="pq-footer-qty-item">
               <span>{mainLabel}</span>
               <Stepper id="pq-main-qty-footer" inputRef={quantityRef} value={quantity} onChange={setQuantity} min={allowZeroQuantity || defectStock > 0 ? 0 : 1} max={maxQuantity} disabled={!canSell} label={`${mainLabel} (${tx("pastki")})`} />
-              {borrowQuantity > 0 ? <small className="is-warning">{tx("Qarzdagi tovar")}: {borrowQuantity.toLocaleString()} {unit}</small> : <small>{stock ? `${tx("Omborda bor")} ${stock.toLocaleString()} ${tx("ta")}` : tx("Omborda qolmagan")}</small>}
+              {/* Tanlangan miqdordan keyin omborda qoladigan son; yetmagani qarzga (qo'shnidan) olinadi. */}
+              <small>{tx("Omborda qoldi")}: {Math.max(0, stock - mainQuantity).toLocaleString()} {tx("ta")}</small>
+              {borrowQuantity > 0 && <small className="is-warning">{tx("Qarzga olib turildi")}: {borrowQuantity.toLocaleString()} {unit}</small>}
             </div>
             {!isDefectProduct && defectStock > 0 && (
               <div className="pq-footer-qty-item is-defect">
                 <span>{tx("Brak qo'shish")}</span>
                 <Stepper id="pq-defect-qty-footer" value={defectQuantityText} onChange={setDefectQuantity} min={0} max={defectStock} label={`${tx("Brak qo'shish")} (${tx("pastki")})`} />
+                <small>{tx("Omborda qoldi")}: {Math.max(0, defectStock - selectedDefectQuantity).toLocaleString()} {tx("ta")}</small>
               </div>
             )}
           </div>
-          <button type="button" className="pq-add" disabled={!canAdd} onClick={() => onAdd(canSell ? mainQuantity : 0, selectedDefectLines, { price: salePriceValue, ...rateInfo })}><ShoppingCart size={18} />{tx("Savatga qo'shish")}</button>
+          <button type="button" className="pq-add" disabled={!canAdd} onClick={submitAdd}><ShoppingCart size={18} />{tx("Savatga qo'shish")}</button>
         </footer>
       </section>
       {rateDialogOpen && <LocalUsdRateDialog initialRate={rate} onConfirm={confirmUsdRate} onClose={() => setRateDialogOpen(false)} />}
