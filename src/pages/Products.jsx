@@ -745,6 +745,7 @@ export default function Products({ onNavigate }) {
 
                       </div>
                       {reserved > 0 && <span className="text-xs font-semibold" style={{ color: "var(--warning)" }}>{tx("Band qilingan")}: {tx(reserved)} {tx(product.measurementUnit || (product.measurementType === "weight" ? "kg" : "dona"))}</span>}
+                      {Number(product.defectiveStock || 0) > 0 && <span className="text-xs font-semibold" style={{ color: "var(--success)" }}>{tx("Yaroqli")}: {tx(Math.max(0, Number(product.stock || 0) - Number(product.defectiveStock || 0)))} {tx(product.measurementUnit || (product.measurementType === "weight" ? "kg" : "dona"))}</span>}
                       {Number(product.defectiveStock || 0) > 0 && <span className="text-xs font-semibold" style={{ color: "var(--danger)" }}>{tx("Brak")}: {tx(product.defectiveStock)} {tx(product.measurementUnit || (product.measurementType === "weight" ? "kg" : "dona"))}</span>}
                       </div>
 

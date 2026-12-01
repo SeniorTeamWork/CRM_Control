@@ -153,6 +153,7 @@ export const saleToRow = (s, w) => {
       deliveryStatus: item.deliveryStatus || "",
       deliveredAt: item.deliveredAt || "",
       ...(item.isDefectSale || item.defectId ? { isDefectSale: true, defectId: item.defectId, defectStatus: item.defectStatus, defectReason: item.defectReason } : {}),
+      ...(num(item.usdRate) > 0 ? { usdRate: num(item.usdRate), priceCurrency: item.priceCurrency || "UZS", rateSource: item.rateSource || "", priceUsd: num(item.priceUsd) } : {}),
       mahsulot_id: ref("mahsulotlar", item.id),
     })),
     buyurtma_id: ref("buyurtmalar", s.sourceOrderId),
@@ -181,6 +182,7 @@ export const saleFromRow = (row, ctx) => {
       deliveryStatus: item.deliveryStatus || "",
       deliveredAt: item.deliveredAt || "",
       ...(item.isDefectSale || item.defectId ? { isDefectSale: true, defectId: item.defectId, defectStatus: item.defectStatus, defectReason: item.defectReason } : {}),
+      ...(num(item.usdRate) > 0 ? { usdRate: num(item.usdRate), priceCurrency: item.priceCurrency || "UZS", rateSource: item.rateSource || "", priceUsd: num(item.priceUsd) } : {}),
     };
   });
   const mapped = merge({
@@ -195,8 +197,10 @@ export const saleFromRow = (row, ctx) => {
     subtotal: num(row.oraliq_summa),
     discountPercent: num(row.chegirma_foiz),
     discountAmount: num(row.chegirma_summa),
-    paidAmount: paid,
+    // Ortiqcha to'lov daromadga kiradi (initialPaidAmount), lekin qarz hisobida summa jami narxdan oshmaydi.
+    paidAmount: Math.min(amount, paid),
     initialPaidAmount: paid,
+    ...(paid > amount ? { overpaidAmount: paid - amount } : {}),
     debtBalance: debt,
     debtDueDate: row.qarz_muddati || "",
     status: paid === 0 && amount > 0 ? "debt" : debt > 0 ? "partial" : "paid",

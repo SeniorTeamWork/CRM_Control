@@ -49,16 +49,36 @@ export function PosPaymentPanel({
   paidAmount,
   onConfirm,
   onClose,
+  anonymous = false,
 }) {
   useUILanguage();
   const productTypeCount = uniqueProductCount(cart);
   const [showProducts, setShowProducts] = useState(true);
   const saleTotal = Math.round(total);
-  const enteredAmount = paymentAmount === ""
-    ? 0
-    : Math.min(Math.max(0, saleTotal - Number(previouslyPaidAmount || 0)), Math.max(0, Number(paymentAmount) || 0));
+  // Kiritilgan summa cheklanmaydi: jami summadan ortig'i "Ortiqcha to'lov" bo'lib daromadga qo'shiladi.
   const priorPaid = Math.min(saleTotal, Math.max(0, Number(previouslyPaidAmount || 0)));
-  const remaining = Math.max(0, saleTotal - (completed ? paidAmount : priorPaid + enteredAmount));
+  // Ismsiz sotuv: summa bo'sh bo'lsa to'liq to'lov deb hisoblanadi (qarz yozilmaydi).
+  const enteredAmount = paymentAmount === "" ? (anonymous ? Math.max(0, saleTotal - priorPaid) : 0) : Math.max(0, Number(paymentAmount) || 0);
+  const receivedTotal = completed ? paidAmount : priorPaid + enteredAmount;
+  // Ismsiz sotuvda kam to'langan farq qarz emas — chegirma.
+  const shortfall = Math.max(0, saleTotal - receivedTotal);
+  const remaining = anonymous ? 0 : shortfall;
+  const paymentDiscount = anonymous ? shortfall : 0;
+  const overpaid = Math.max(0, Math.round(receivedTotal - saleTotal));
+  const methodBlock = (
+    <>
+      <div className="pos-payment-fieldset">
+        <strong>{tx("To'lov usuli")}</strong>
+        <div className="pos-payment-choices">
+          <button type="button" className={method === "cash" ? "is-active" : ""} aria-pressed={method === "cash"} onClick={() => { setMethod("cash"); setError(""); }} disabled={completed}>{tx("Naqd")}</button>
+          <button type="button" className={method === "card" ? "is-active" : ""} aria-pressed={method === "card"} onClick={() => { setMethod("card"); setError(""); }} disabled={completed}><FiCreditCard size={15} />{tx(" Karta")}</button>
+        </div>
+      </div>
+      {method === "card" && (
+        <ReceivingCardSelect value={selectedCardId} onChange={setSelectedCardId} disabled={completed} />
+      )}
+    </>
+  );
   return (
     <section className="pos-cart-section pos-order-panel pos-payment-panel" aria-label={tx("To'lovni qabul qilish")}>
       <div className="pos-payment-header">
@@ -90,7 +110,9 @@ export function PosPaymentPanel({
             <div><span>{tx("Jami to'lov")}</span><strong>{formatCurrency(saleTotal)}</strong></div>
             {priorPaid > 0 && <div><span>{tx("Oldindan to‘langan")}</span><strong className="is-paid">{formatCurrency(priorPaid)}</strong></div>}
             <div><span>{tx(completed ? "To'landi" : "To'lov summasi")}</span><strong className="is-paid">{formatCurrency(completed ? Math.max(0, paidAmount - priorPaid) : enteredAmount)}</strong></div>
-            <div className="is-remaining"><span>{tx("Qolgan qarz")}</span><strong>{formatCurrency(remaining)}</strong></div>
+            {overpaid > 0 && <div><span>{tx("Ortiqcha to'lov")}</span><strong className="is-paid">+{formatCurrency(overpaid)}</strong></div>}
+            {paymentDiscount > 0 && <div><span>{tx("Chegirma")}</span><strong>−{formatCurrency(paymentDiscount)}</strong></div>}
+            {!anonymous && <div className="is-remaining"><span>{tx("Qolgan qarz")}</span><strong>{formatCurrency(remaining)}</strong></div>}
           </div>
         </div>
 
@@ -104,23 +126,24 @@ export function PosPaymentPanel({
               onChange={(event) => {
                 const entered = event.target.value;
                 if (entered === "") setPaymentAmount("");
-                else setPaymentAmount(String(Math.min(Math.max(0, saleTotal - priorPaid), Math.max(0, toBaseMoney(entered)))));
+                else setPaymentAmount(String(Math.max(0, toBaseMoney(entered))));
                 setError("");
               }}
-              placeholder="0"
+              placeholder={anonymous ? moneyInputValue(Math.max(0, saleTotal - priorPaid), true) || "0" : "0"}
               disabled={completed}
               aria-label={tx("To'lanadigan summa")}
             />
             <span>{tx("so'm")}</span>
           </label>
-          <div className="pos-payment-calculation">
+          {!anonymous && <div className="pos-payment-calculation">
             <span>{tx("To'lovdan keyingi qarz")}</span>
             <strong>{formatCurrency(remaining)}</strong>
-          </div>
-          <small>{tx("Bo'sh yoki 0 qoldirilsa, summa qarzga yoziladi. Qisman to'lov kiritsangiz, to'langan summa qarzdan ayriladi.")}</small>
+          </div>}
+          {overpaid > 0 && <div className="pos-payment-calculation"><span>{tx("Ortiqcha to'lov (daromadga qo'shiladi)")}</span><strong style={{ color: "var(--success)" }}>+{formatCurrency(overpaid)}</strong></div>}
+          {!anonymous && <small>{tx("Bo'sh yoki 0 qoldirilsa, summa qarzga yoziladi. Qisman to'lov kiritsangiz, to'langan summa qarzdan ayriladi.")}</small>}
         </div>
 
-        <div className="pos-payment-fieldset pos-payment-due-date">
+        {!anonymous && <div className="pos-payment-fieldset pos-payment-due-date">
           <strong>{tx("Qaytarish muddati")}</strong>
           <label>
             <FiCalendar size={15} aria-hidden="true" />
@@ -137,9 +160,9 @@ export function PosPaymentPanel({
             />
           </label>
           <small>{tx("Qolgan qarz shu sanagacha to'lanishi kerak")}</small>
-        </div>
+        </div>}
 
-        <div className="pos-payment-fieldset pos-payment-due-date">
+        {!anonymous && <div className="pos-payment-fieldset pos-payment-due-date">
           <strong>{tx("Yetkazib berish sanasi (ixtiyoriy)")}</strong>
           <label>
             <FiCalendar size={15} aria-hidden="true" />
@@ -159,27 +182,19 @@ export function PosPaymentPanel({
             {deliveryDate && !completed && <button type="button" className="pos-payment-date-clear" onClick={() => { setDeliveryDate(""); setDeliveryDateSelected(false); }}>{tx("Tozalash")}</button>}
           </label>
           <small>{tx("Sana tanlansa, mahsulot Kutishdagi tovarlar bo'limida ko'rinadi")}</small>
-        </div>
+        </div>}
 
-        <div className="pos-payment-fieldset">
-          <strong>{tx("To'lov usuli")}</strong>
-          <div className="pos-payment-choices">
-            <button type="button" className={method === "cash" ? "is-active" : ""} aria-pressed={method === "cash"} onClick={() => { setMethod("cash"); setError(""); }} disabled={completed}>{tx("Naqd")}</button>
-            <button type="button" className={method === "card" ? "is-active" : ""} aria-pressed={method === "card"} onClick={() => { setMethod("card"); setError(""); }} disabled={completed}><FiCreditCard size={15} />{tx(" Karta")}</button>
-          </div>
-        </div>
-
-        {method === "card" && (
-          <ReceivingCardSelect value={selectedCardId} onChange={setSelectedCardId} disabled={completed} />
-        )}
+        {!anonymous && methodBlock}
         {error && <p className="pos-payment-error" role="alert">{tx(error)}</p>}
       </div>
 
       <div className="pos-payment-footer">
+        {/* Ismsiz sotuvda to'lov usuli pastda — "To'lovni qabul qilish" tugmasi ustida turadi. */}
+        {anonymous && !completed && <div className="pos-payment-footer-method">{methodBlock}</div>}
         {completed ? (
           <div className="pos-payment-complete" role="status"><FiCheckCircle size={18} /><strong>{tx(paidAmount === 0 ? "Qarz qayd etildi" : "To'lov qabul qilindi")}</strong><small>{tx(paidAmount === 0 ? "Sotuv qarz sifatida saqlandi." : "To'lov muvaffaqiyatli qayd etildi.")}</small></div>
         ) : (
-          <button type="button" className="pos-payment-submit" onClick={onConfirm} disabled={saleTotal <= 0}><FiCheckCircle size={18} /> {tx(enteredAmount === 0 ? "Qarzga rasmiylashtirish" : "To'lovni qabul qilish")}</button>
+          <button type="button" className="pos-payment-submit" onClick={onConfirm} disabled={saleTotal <= 0}><FiCheckCircle size={18} /> {tx(enteredAmount === 0 && !anonymous ? "Qarzga rasmiylashtirish" : "To'lovni qabul qilish")}</button>
         )}
       </div>
     </section>

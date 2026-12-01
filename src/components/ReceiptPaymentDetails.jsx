@@ -16,6 +16,7 @@ export default function ReceiptPaymentDetails({ sale }) {
       <p>{tx("Karta egasi")}: {sale.receivingCard.holder}</p>
       {sale.receivingCard.label && <p>{sale.receivingCard.label}</p>}
     </> : paid > 0 ? <p><strong>{tx("Naqd to'landi")}: {formatCurrency(paid)}</strong></p> : <p>{tx("To'lov qabul qilinmagan")}</p>}
-    {debt > 0 ? <><p><strong>{tx("Qarzga rasmiylashtirildi")}: {formatCurrency(debt)}</strong></p>{sale.debtDueDate && <p>{tx("Qaytarish muddati")}: {sale.debtDueDate}</p>}</> : <p>{tx("To'liq to'landi. Qarz qolmadi.")}</p>}
+    {paid > Number(sale.amount || 0) && <p>{tx("Ortiqcha to'lov")}: {formatCurrency(paid - Number(sale.amount || 0))}</p>}
+    {debt > 0 ?<><p><strong>{tx("Qarzga rasmiylashtirildi")}: {formatCurrency(debt)}</strong></p>{sale.debtDueDate && <p>{tx("Qaytarish muddati")}: {sale.debtDueDate}</p>}</> : <p>{tx("To'liq to'landi. Qarz qolmadi.")}</p>}
   </div>;
 }
