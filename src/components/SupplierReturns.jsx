@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import Modal, { Field } from './Modal';
 import { Printer, RotateCcw, Search } from 'lucide-react';
 import { formatCurrency, moneyInputValue, toBaseMoney } from '../data/currency';
-import { calculateReturn, returnReceivable } from '../data/supplierReturns';
+import { calculateReturn, returnOverpaid, returnReceivable } from '../data/supplierReturns';
 import { useLanguage } from '../context/LanguageContext';
 import { translateText as tx } from '../locales/translateText';
 import './SupplierReturns.css';
@@ -31,10 +31,16 @@ const returnDayKey = value => {
  return `${part('year')}-${part('month')}-${part('day')}`;
 };
 const escape = value => String(value ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// "12 dona tovar, asl narxi 1,800,000 so'm, siz 2,000,000 so'm oldingiz" ko'rinishidagi qisqa xulosa.
+export const returnTakenSummary = record => {
+ if (!record || record.version !== 2) return '';
+ const quantity = (Number(record.goodQuantity) || 0) + (Number(record.defectiveQuantity) || 0);
+ return `${quantity.toLocaleString('uz-UZ')} ${tx(record.measurementUnit || 'dona')} ${tx('tovar, asl narxi')} ${money(record.amount)}, ${tx('siz')} ${money(record.refundedAmount)} ${tx('oldingiz')}`;
+};
 export function printSupplierReturn(record) {
  const popup = window.open('', '_blank', 'width=800,height=800');
  if (!popup) return false;
- const fields = [['Chek',record.id],['Ta’minotchi',record.supplierName],['Mahsulot',record.productName],['Buyurtma',record.orderId],['Qabul sanasi',returnDate(record.receivedAt)],['Qaytarilgan sana va vaqt',returnDate(record.returnedAt)],['Yaroqli miqdor',`${record.goodQuantity} ${record.measurementUnit}`],['Yaroqli tan narxi',money(record.goodUnitCost)],['Brak miqdori',`${record.defectiveQuantity} ${record.measurementUnit}`],['Brak tan narxi',money(record.defectUnitCost)],['Umumiy summa',money(record.amount)],['Bizning qarzimizdan ayirildi',money(record.debtOffset)],['Ta’minotchi qaytarishi kerak',money(record.refundDue)],['Qaytgan pul',money(record.refundedAmount)],['Ta’minotchining bizga qarzi',money(returnReceivable(record))],['Sabab',record.reason]];
+ const fields = [['Chek',record.id],['Ta’minotchi',record.supplierName],['Mahsulot',record.productName],['Buyurtma',record.orderId],['Qabul sanasi',returnDate(record.receivedAt)],['Qaytarilgan sana va vaqt',returnDate(record.returnedAt)],['Yaroqli miqdor',`${record.goodQuantity} ${record.measurementUnit}`],['Yaroqli tan narxi',money(record.goodUnitCost)],['Brak miqdori',`${record.defectiveQuantity} ${record.measurementUnit}`],['Brak tan narxi',money(record.defectUnitCost)],['Umumiy summa',money(record.amount)],['Bizning qarzimizdan ayirildi',money(record.debtOffset)],['Ta’minotchi qaytarishi kerak',money(record.refundDue)],['Qaytgan pul',money(record.refundedAmount)],...(returnOverpaid(record)>0?[['Ortiqcha olingan',money(returnOverpaid(record))]]:[]),['Xulosa',returnTakenSummary(record)],['Ta’minotchining bizga qarzi',money(returnReceivable(record))],['Sabab',record.reason]];
  popup.document.write('<!doctype html><html lang="uz"><head><meta charset="utf-8"><title>Qaytarish cheki</title><style>body{font:15px Arial;padding:32px;color:#172033}h1{font-size:24px}dl div{display:flex;justify-content:space-between;gap:25px;padding:10px 0;border-bottom:1px solid #ddd}dt{color:#526078}dd{margin:0;text-align:right;font-weight:bold}@media print{body{padding:0}}</style></head><body><h1>Tovarni qaytarish cheki</h1><dl>'+fields.map(([label,value])=>'<div><dt>'+escape(label)+'</dt><dd>'+escape(value)+'</dd></div>').join('')+'</dl></body></html>');
  popup.document.close(); popup.focus(); popup.print(); return true;
 }
@@ -80,6 +86,7 @@ function SupplierReturnReceiptModal({ record, onClose }) {
   [tx('Bizning qarzimizdan ayirildi'), money(record.debtOffset)],
   [tx('Ta’minotchi qaytarishi kerak'), money(record.refundDue)],
   [tx('Ta’minotchidan qaytgan pul'), money(record.refundedAmount)],
+  ...(returnOverpaid(record)>0?[[tx('Ortiqcha olingan'), money(returnOverpaid(record))]]:[]),
   [tx('Ta’minotchining bizga qolgan qarzi'), money(returnReceivable(record))],
  ];
  return <Modal contentOnly open onClose={onClose} title="Chek" subtitle="Ta’minotchiga qaytarish cheki" icon={Printer} width={460}>
@@ -90,6 +97,7 @@ function SupplierReturnReceiptModal({ record, onClose }) {
    <strong>{record.productName || '—'}</strong>
    <div className="supplier-return-receipt-items">{quantities.map(([label,value])=><div key={label}><span>{label}</span><strong>{value}</strong></div>)}</div>
    <div className="supplier-return-receipt-balances">{balances.map(([label,value],index)=><div className={index===0?'is-total':''} key={label}><span>{label}</span><strong>{value}</strong></div>)}</div>
+   {record.version===2 && <p className="supplier-return-taken-summary">{returnTakenSummary(record)}</p>}
    {record.reason && <p className="supplier-return-receipt-reason"><span>{tx('Qaytarish sababi')}:</span> {record.reason}</p>}
    <p className="supplier-return-receipt-thanks">{tx('Hamkorligingiz uchun rahmat!')}</p>
   </article>
@@ -115,6 +123,7 @@ function SupplierReturnDetailsModal({ record, onClose, onReceivePayment }) {
   [tx('Bizning qarzimizdan ayirildi'),money(record.debtOffset)],
   [tx('Ta’minotchi qaytarishi kerak'),money(record.refundDue)],
   [tx('Ta’minotchidan qaytgan pul'),money(record.refundedAmount)],
+  ...(returnOverpaid(record)>0?[[tx('Ortiqcha olingan'),money(returnOverpaid(record))]]:[]),
   [tx('Ta’minotchining bizga qolgan qarzi'),money(returnReceivable(record))],
  ]:[[tx('Qaytarish summasi'),money(record.amount)]];
  const status=!modern?'Eski yozuv':Number(record.refundDue||0)<=0?'Qarzdan ayrildi':returnReceivable(record)<=0?'To‘liq qaytardi':Number(record.refundedAmount||0)>0?'Qisman qaytardi':'Pul kutilmoqda';
@@ -126,6 +135,7 @@ function SupplierReturnDetailsModal({ record, onClose, onReceivePayment }) {
     <article className="is-defective"><h4>{tx('Brak')}</h4><p>{tx('Qaytarilgan miqdor')}: <strong>{defectiveQuantity.toLocaleString('uz-UZ')} {tx(unit)}</strong></p><p>{tx('Qabuldagi tan narxi')}: <strong>{money(record.defectUnitCost)}</strong></p><p>{tx('Jami')}: <strong>{money(defectiveQuantity*Number(record.defectUnitCost||0))}</strong></p></article>
    </div>:<div className="supplier-return-detail-item"><span>{tx('Qaytarilgan miqdor')}</span><strong>{Number(record.items||0).toLocaleString('uz-UZ')} {tx(unit)}</strong></div>}
    <div className="supplier-return-detail-amounts">{amounts.map(([label,value],index)=><div className={index===0?'is-total':''} key={label}><span>{label}</span><strong>{value}</strong></div>)}</div>
+   {modern&&<p className="supplier-return-taken-summary">{returnTakenSummary(record)}</p>}
    <div className="supplier-return-detail-item supplier-return-detail-status"><span>{tx('Holat')}</span><strong>{tx(status)}</strong></div>
    <div className="supplier-return-detail-reason"><span>{tx('Qaytarish sababi')}</span><p>{record.reason||'—'}</p></div>
    {modern&&onReceivePayment&&returnReceivable(record)>0&&<div className="supplier-return-debt-payment">
@@ -148,19 +158,19 @@ export function SupplierReturnForm({ draft, setDraft, confirming, setConfirming,
   ? `Yaroqli mahsulotdan ${formatQuantityInput(draft.goodMax)} ${tx(draft.unit)} qaytarish mumkin. Kiritilgan miqdorni kamaytiring.`
   : totals.defectiveQuantity > draft.badMax
    ? `Brak mahsulotdan ${formatQuantityInput(draft.badMax)} ${tx(draft.unit)} qaytarish mumkin. Kiritilgan miqdorni kamaytiring.`
-   : totals.refundedAmount > totals.amount
-    ? `Ta’minotchidan qaytgan pul ${money(totals.amount)} dan oshmasligi kerak.`
-    : totals.goodQuantity + totals.defectiveQuantity <= 0
-     ? 'Yaroqli yoki brak mahsulot miqdorini kiriting.'
+   : totals.goodQuantity + totals.defectiveQuantity <= 0
+    ? 'Yaroqli yoki brak mahsulot miqdorini kiriting.'
+    : totals.refundedAmount < totals.minimumRefund
+     ? `${tx('Ta’minotchidan kamida')} ${money(totals.minimumRefund)} ${tx('olinishi kerak. Ko‘proq olish mumkin.')}`
      : '';
  return <Modal contentOnly open onClose={close} title={confirming?'Qaytarishni tasdiqlash':'Tovarni qaytarish'} subtitle={draft.product.name} icon={RotateCcw} width={620}><div className="supplier-return-form">
  <p className="text-xs">{tx('Qabul sanasi')}: {returnDate(draft.receivedAt)}</p>
  <div className="supplier-return-grid">{[['Yaroqli','goodQuantity',draft.goodMax,draft.goodCost,draft.goodReceived,draft.goodReserved],['Brak','defectiveQuantity',draft.badMax,draft.badCost,draft.defectiveReceived,draft.defectiveReserved]].map(([label,key,max,cost,available,reserved])=><div className="supplier-return-box" key={key}><b>{tx(label)}</b><p>{tx('Hozir omborda')}: {formatQuantityInput(available)} {tx(draft.unit)}</p><p>{tx('Band qilingan')}: {formatQuantityInput(reserved)} {tx(draft.unit)}</p><p>{tx('Qaytarish mumkin')}: {formatQuantityInput(max)} {tx(draft.unit)}</p><p>{tx('Qabuldagi tan narxi')}: {money(cost)}</p><Field label={tx('Qaytariladigan miqdor')}><input className="input-base" type="text" placeholder="0" inputMode={['dona','ta'].includes(draft.unit)?'numeric':'decimal'} disabled={confirming || Number(max)<=0} value={formatQuantityInput(draft[key])} onChange={e=>update(key,capQuantityInput(e.target.value,max,draft.unit))}/></Field><strong>{money(Number(draft[key]||0)*cost)}</strong></div>)}</div>
  <Field label={tx('Qaytarish sababi')}><textarea className="input-base" rows={2} disabled={confirming} value={draft.reason} onChange={e=>update('reason',e.target.value)}/></Field>
- <dl className="supplier-return-totals">{[['Umumiy summa',totals.amount],['Bizning qarzimizdan ayiriladi',totals.debtOffset],['Qaytarish summasi (jami)',totals.refundDue],['Ta’minotchi qaytarishi kerak',totals.supplierOwes]].map(([label,value])=><div key={label}><dt>{tx(label)}</dt><dd>{money(value)}</dd></div>)}</dl>
+ <dl className="supplier-return-totals">{[['Umumiy summa',totals.amount],['Bizning qarzimizdan ayiriladi',totals.debtOffset],['Qaytarish summasi (jami)',totals.refundDue],['Ta’minotchi qaytarishi kerak',totals.supplierOwes],['Kamida olinadigan pul',totals.minimumRefund],...(totals.overpaidAmount>0?[['Ortiqcha olinadi',totals.overpaidAmount]]:[])].map(([label,value])=><div key={label} className={label==='Ortiqcha olinadi'?'is-overpaid':''}><dt>{tx(label)}</dt><dd>{money(value)}</dd></div>)}</dl>
  <Field label={tx('Ta’minotchidan hozir qaytgan pul')}><div className="relative"><input placeholder="0" className="input-base pr-14" inputMode="decimal" disabled={confirming} value={moneyInputValue(draft.refundedAmount)} onChange={e=>update('refundedAmount',String(toBaseMoney(e.target.value)))}/><span className="absolute right-3 top-1/2 -translate-y-1/2 text-sm" style={{color:'var(--text-muted)'}}>{tx("so'm")}</span></div></Field>
  {draft.error && <p role="alert" style={{color:'var(--danger)'}}>{tx(draft.error)}</p>}
- {!totals.valid && <p className="text-xs" role="status" style={{color:limitMessage?'var(--danger)':'var(--text-muted)'}}>{tx(limitMessage || 'Miqdor va sababni kiriting. Qaytgan pul qaytarilishi kerak bo‘lgan summadan oshmasin.')}</p>}
+ {!totals.valid && <p className="text-xs" role="status" style={{color:limitMessage?'var(--danger)':'var(--text-muted)'}}>{tx(limitMessage || 'Miqdor va sababni kiriting. Qaytgan pul kamida ko‘rsatilgan summa bo‘lsin, ko‘proq olish mumkin.')}</p>}
  <div className="flex justify-end gap-2"><button className="btn-ghost" onClick={confirming?()=>setConfirming(false):close}>{tx(confirming?'Orqaga':'Bekor qilish')}</button><button className="btn-primary" disabled={!totals.valid} onClick={confirming?confirm:()=>setConfirming(true)}>{tx(confirming?'Tasdiqlash va qaytarish':'Davom etish')}</button></div>
  </div></Modal>;
 }
@@ -204,7 +214,7 @@ export default function SupplierReturnsLedger({ records, showDashboard = false, 
  <div className="supplier-return-scroll"><table><thead><tr>{['Ta’minotchi / mahsulot','Sana va vaqt','Qaytarilgan miqdor','Sabab','Qaytarish summasi','Qaytgan pul','Bizga qarzi','Holat','Chek'].map(label=><th key={label}>{tx(label)}</th>)}</tr></thead><tbody>{filteredRecords.map(r=>{
   const receivable=returnReceivable(r);
   const status=r.version!==2?'Eski yozuv':Number(r.refundDue||0)<=0?'Qarzdan ayrildi':receivable<=0?'To‘liq qaytardi':Number(r.refundedAmount||0)>0?'Qisman qaytardi':'Pul kutilmoqda';
-  return <tr key={r.id} className="supplier-return-clickable-row" tabIndex={0} aria-label={`${tx('Tafsilotlarni ko‘rish')}: ${r.supplierName||''} ${r.productName||''}`} onClick={()=>setSelected(r)} onKeyDown={event=>{if(event.target===event.currentTarget&&(event.key==='Enter'||event.key===' ')){event.preventDefault();setSelected(r);}}}><td><div className="supplier-return-row-product"><strong>{r.supplierName||'—'}</strong><br/>{r.productName}<small>{String(r.id||'').slice(0,18)}</small></div></td><td>{returnDate(r.returnedAt)}</td><td>{r.version===2?<><div>{tx('Yaroqli')}: {Number(r.goodQuantity||0).toLocaleString('uz-UZ')} {tx(r.measurementUnit||'dona')}</div><div className="supplier-return-defective">{tx('Brak')}: {Number(r.defectiveQuantity||0).toLocaleString('uz-UZ')} {tx(r.measurementUnit||'dona')}</div></>:`${Number(r.items||0).toLocaleString('uz-UZ')} ${tx(r.measurementUnit||'dona')}`}</td><td className="supplier-return-reason-cell" title={r.reason||''}>{r.reason||'—'}</td><td>{money(r.amount)}</td><td>{r.version===2?money(r.refundedAmount):'—'}</td><td className="supplier-return-debt-amount">{r.version===2?money(receivable):'—'}</td><td><span className={`supplier-return-status ${status==='To‘liq qaytardi'||status==='Qarzdan ayrildi'?'is-complete':status==='Qisman qaytardi'?'is-partial':'is-pending'}`}>{tx(status)}</span></td><td>{r.version===2?<button className="btn-primary supplier-return-check-button" onClick={event=>{event.stopPropagation();setReceiptRecord(r);}} aria-haspopup="dialog" title={tx('Chekni chiqarish')}><Printer size={13}/>{tx('Chek')}</button>:<span>{tx('Eski yozuv')}</span>}</td></tr>;
+  return <tr key={r.id} className="supplier-return-clickable-row" tabIndex={0} aria-label={`${tx('Tafsilotlarni ko‘rish')}: ${r.supplierName||''} ${r.productName||''}`} onClick={()=>setSelected(r)} onKeyDown={event=>{if(event.target===event.currentTarget&&(event.key==='Enter'||event.key===' ')){event.preventDefault();setSelected(r);}}}><td><div className="supplier-return-row-product"><strong>{r.supplierName||'—'}</strong><br/>{r.productName}<small>{String(r.id||'').slice(0,18)}</small></div></td><td>{returnDate(r.returnedAt)}</td><td>{r.version===2?<><div>{tx('Yaroqli')}: {Number(r.goodQuantity||0).toLocaleString('uz-UZ')} {tx(r.measurementUnit||'dona')}</div><div className="supplier-return-defective">{tx('Brak')}: {Number(r.defectiveQuantity||0).toLocaleString('uz-UZ')} {tx(r.measurementUnit||'dona')}</div></>:`${Number(r.items||0).toLocaleString('uz-UZ')} ${tx(r.measurementUnit||'dona')}`}</td><td className="supplier-return-reason-cell" title={r.reason||''}>{r.reason||'—'}</td><td>{money(r.amount)}</td><td>{r.version===2?<>{money(r.refundedAmount)}{returnOverpaid(r)>0&&<small className="supplier-return-overpaid">+{money(returnOverpaid(r))} {tx('ortiqcha')}</small>}</>:'—'}</td><td className="supplier-return-debt-amount">{r.version===2?money(receivable):'—'}</td><td><span className={`supplier-return-status ${status==='To‘liq qaytardi'||status==='Qarzdan ayrildi'?'is-complete':status==='Qisman qaytardi'?'is-partial':'is-pending'}`}>{tx(status)}</span></td><td>{r.version===2?<button className="btn-primary supplier-return-check-button" onClick={event=>{event.stopPropagation();setReceiptRecord(r);}} aria-haspopup="dialog" title={tx('Chekni chiqarish')}><Printer size={13}/>{tx('Chek')}</button>:<span>{tx('Eski yozuv')}</span>}</td></tr>;
  })}{!filteredRecords.length&&<tr><td colSpan={9} className="supplier-return-empty">{tx('Qaytarilgan tovarlar topilmadi.')}</td></tr>}</tbody></table></div>
  {showDashboard&&<div className="supplier-return-result-count">{filteredRecords.length} {tx('ta natija')}</div>}
  <SupplierReturnDetailsModal record={selected} onClose={()=>setSelected(null)} onReceivePayment={onReceivePayment?((record,value)=>{const updated=onReceivePayment(record,value);if(updated)setSelected(updated);return updated;}):undefined}/>

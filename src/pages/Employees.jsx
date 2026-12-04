@@ -242,7 +242,7 @@ export default function Employees({ onNavigate }) {
             background:
               "linear-gradient(135deg,var(--brand),var(--brand-hover))",
             boxShadow:
-              "0 2px 8px rgba(37,99,235,0.25)",
+              "0 2px 8px rgba(232, 119, 46,0.25)",
           }}
         >
           <Plus size={15} />{tx("Xodim qo'shish")}</button>

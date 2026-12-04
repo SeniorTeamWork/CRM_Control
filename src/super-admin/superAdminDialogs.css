@@ -23,15 +23,15 @@
 
 .sa-table-wrap tr:hover .sa-tenant-edit,
 .sa-tenant-edit:focus-visible {
-  color: #1463f3;
-  background: #eef4ff;
-  border-color: #d6e3fb;
+  color: var(--primary);
+  background: var(--primary-light);
+  border-color: var(--primary-soft);
 }
 
 .sa-tenant-edit:hover {
   color: #fff;
-  background: #1463f3;
-  border-color: #1463f3;
+  background: var(--primary);
+  border-color: var(--primary);
 }
 
 /* Oynalar */
@@ -85,8 +85,8 @@
   display: grid;
   place-items: center;
   border-radius: 13px;
-  color: #1463f3;
-  background: linear-gradient(135deg, #eaf2ff, #dfe9ff);
+  color: var(--primary);
+  background: linear-gradient(135deg, var(--primary-soft), var(--primary-soft));
 }
 
 .sa-dialog-head h2 {
@@ -120,7 +120,7 @@
 .sa-dialog input:focus {
   outline: 0;
   background: #fff;
-  border-color: #1463f3;
+  border-color: var(--primary);
   box-shadow: 0 0 0 4px #1463f31f;
 }
 
@@ -143,7 +143,7 @@
 }
 
 .sa-dialog .sa-primary:hover {
-  background: #0f56dc;
+  background: var(--primary-hover);
 }
 
 .sa-ghost-btn {
@@ -170,7 +170,7 @@
   margin-top: 18px;
   padding: 18px;
   border-radius: 16px;
-  background: #f5f8ff;
+  background: var(--primary-light);
   border: 1px solid #e1e9f8;
 }
 
@@ -214,8 +214,8 @@
   width: 20px;
   height: 20px;
   border-radius: 50%;
-  border: 3px solid #cfdcf7;
-  border-top-color: #1463f3;
+  border: 3px solid var(--primary-border);
+  border-top-color: var(--primary);
   animation: sa-spin .8s linear infinite;
 }
 
@@ -409,5 +409,5 @@
 
 .sa-dialog .sa-password button:hover {
   background: #eef3fd;
-  color: #1463f3;
+  color: var(--primary);
 }

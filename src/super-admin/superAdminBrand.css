@@ -8,12 +8,12 @@
   border: 1px solid #dbe6f8;
   border-radius: 8px;
   background: #fff;
-  color: #3567dc;
+  color: var(--primary);
   vertical-align: middle;
   cursor: pointer;
 }
 
 .sa-tenant-edit:hover {
-  background: #eef4ff;
-  border-color: #b8ccf5;
+  background: var(--primary-light);
+  border-color: var(--primary-border);
 }

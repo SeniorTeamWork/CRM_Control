@@ -250,7 +250,7 @@ table {
   .hover\:bg-blue-50\/30:hover {
     background-color: color-mix(
       in srgb,
-      oklch(97% 0.014 254.604) 30%,
+      var(--primary-light) 30%,
       transparent
     );
   }

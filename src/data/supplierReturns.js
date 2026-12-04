@@ -1,10 +1,16 @@
 const n = value => Math.max(0, Number(value) || 0);
 export const returnOffset = (record, orderId) => orderId != null && record.debtAllocations ? n(record.debtAllocations[String(orderId)]) : orderId != null && String(record.orderId) !== String(orderId) ? 0 : n(record.debtOffset ?? record.amount);
+export const returnOverpaid = record => record?.version === 2 ? Math.max(0, n(record.refundedAmount) - n(record.amount)) : 0;
 export const returnReceivable = record => record.version === 2 ? n(record.refundDue) - Math.min(n(record.refundDue), n(record.refundedAmount)) : 0;
 export function orderReturnBalance(order, returns) {
  const remaining = order.status === 'paid' ? 0 : n(order.remaining ?? (order.status === 'debt' ? order.amount : 0));
  return Math.max(0, remaining - returns.reduce((s,r) => s + returnOffset(r, order.id), 0));
 }
+// Brak tan narxi: 0 yoki bo‘sh qiymatlarni o‘tkazib, birinchi musbat narxni olamiz.
+const defectCostOf = (line, product) => {
+ const candidates = [line.defectUnitPrice, ...(line.defects || []).map(d => d?.unitPrice ?? d?.price), product.defectUnitPrice, ...(product.defects || []).map(d => d?.unitPrice ?? d?.price), line.cost, product.cost];
+ return n(candidates.find(value => n(value) > 0));
+};
 export function returnLimits(line, product, returns, orderId, reserved = {}) {
  const previous = returns.filter(r => String(r.orderId) === String(orderId) && String(r.productId) === String(product.id));
  const previouslyDefective = n(line.defectiveQuantity ?? line.defects?.reduce((s,d) => s+n(d.quantity),0));
@@ -17,7 +23,7 @@ export function returnLimits(line, product, returns, orderId, reserved = {}) {
  const goodReserved = n(reserved.good), defectiveReserved = n(reserved.defective);
  const defectIds = new Set((product.defects || []).filter(d => n(d.quantity)>0).map(d => String(d.id)));
  // Limit each return by live stock minus active reservations; previous returns are history, not a second deduction.
- return { goodReceived: currentGood, goodReturned, goodReserved, goodMax: Math.max(0,currentGood-goodReserved), defectiveReceived: currentDefective, defectiveReturned: badReturned, defectiveReserved, badMax: Math.max(0,currentDefective-defectiveReserved), goodCost: n(line.cost ?? product.cost), badCost: n(line.defectUnitPrice ?? line.defects?.[0]?.unitPrice ?? line.cost ?? product.cost), defectIds: [...defectIds] };
+ return { goodReceived: currentGood, goodReturned, goodReserved, goodMax: Math.max(0,currentGood-goodReserved), defectiveReceived: currentDefective, defectiveReturned: badReturned, defectiveReserved, badMax: Math.max(0,currentDefective-defectiveReserved), goodCost: n(line.cost ?? product.cost), badCost: defectCostOf(line, product), defectIds: [...defectIds] };
 }
 export function summarizeOrderReturns(orderId, lines, returns) {
  const byUnit = { good: new Map(), defective: new Map() };
@@ -58,10 +64,13 @@ export function calculateReturn(draft) {
  // Ta’minotchi qaytargan naqd pul ham umumiy qaytarish summasining bir qismi.
  // Avval shu pulni hisobga olib, qolgan summanigina qarzdan ayiramiz.
  const debtOffset = Math.min(n(draft.orderDebt),Math.max(0,amount-refundedAmount)), refundDue = Math.max(0,amount-debtOffset);
+ // Qarzdan ayira olmaydigan qism naqd olinishi shart: undan kam olib bo‘lmaydi, ko‘p olish mumkin.
+ const minimumRefund = Math.max(0, Math.round((amount - n(draft.orderDebt))*100)/100);
+ const overpaidAmount = Math.max(0, Math.round((refundedAmount - amount)*100)/100);
  const fractional = ['kg','g','l','ml','m','metr','m2','m3'].includes(draft.unit);
  const validQuantity = value => Number.isFinite(value) && value >= 0 && (fractional || Number.isInteger(value));
- const valid = Boolean(draft.reason?.trim()) && validQuantity(goodQuantity) && validQuantity(defectiveQuantity) && goodQuantity+defectiveQuantity>0 && goodQuantity<=draft.goodMax && defectiveQuantity<=draft.badMax && Number.isFinite(refundedAmount) && refundedAmount>=0 && refundedAmount<=amount && Number.isFinite(amount);
- return {goodQuantity,defectiveQuantity,amount,debtOffset,refundDue,refundedAmount,supplierOwes: Math.max(0,refundDue-refundedAmount),valid};
+ const valid = Boolean(draft.reason?.trim()) && validQuantity(goodQuantity) && validQuantity(defectiveQuantity) && goodQuantity+defectiveQuantity>0 && goodQuantity<=draft.goodMax && defectiveQuantity<=draft.badMax && Number.isFinite(refundedAmount) && refundedAmount>=0 && refundedAmount>=minimumRefund && Number.isFinite(amount);
+ return {goodQuantity,defectiveQuantity,amount,debtOffset,refundDue,refundedAmount,supplierOwes: Math.max(0,refundDue-refundedAmount),minimumRefund,overpaidAmount,valid};
 }
 export function reduceReturnStock(product, record, defectIds = []) {
  let remaining = record.defectiveQuantity;

@@ -242,9 +242,9 @@ export default function Topbar({ onNavigate, onSelectSaleSection, onOpen, user, 
     .filter((item) => item.id && canAccess(user, item.id));
   const availablePages = accessiblePages.filter((item) => !menuPages.has(item.id));
   const defaultSaleSections = [
-    { label: "Qoralama", page: "drafts", icon: FileText, color: "#8b5cf6", bg: "rgba(139,92,246,.10)" },
+    { label: "Qoralama", page: "drafts", icon: FileText, color: "#E8772E", bg: "rgba(232, 119, 46,.10)" },
     { label: "Band qilingan", page: "orders", icon: CalendarClock, color: "#f59e0b", bg: "rgba(245,158,11,.12)" },
-    { label: "Mijoz bor", icon: UserRound, color: "#2563eb", bg: "rgba(37,99,235,.10)" },
+    { label: "Mijoz bor", icon: UserRound, color: "#E8772E", bg: "rgba(232, 119, 46,.10)" },
     { label: "Qaytmalar", page: "sales-returns", icon: RotateCcw, color: "#0f9f82", bg: "rgba(15,159,130,.10)" },
     { label: "Brak", page: "defective-products", icon: PackageX, color: "#e45555", bg: "rgba(228,85,85,.10)" },
     { label: "Yetkazib berish", page: "pending-pickups", icon: CalendarClock, color: "#d28b16", bg: "rgba(210,139,22,.12)" },
@@ -428,9 +428,9 @@ export default function Topbar({ onNavigate, onSelectSaleSection, onOpen, user, 
             title={tx(t("topbar.newSale", "Yangi sotuv"))}
             className="quick-sale-btn flex items-center justify-center w-9 h-9 rounded-xl transition-all hover:opacity-90 active:scale-95 shrink-0"
             style={{
-              background: "rgba(139,92,246,.10)",
-              border: "1px solid rgba(139,92,246,.10)",
-              color: "#8b5cf6",
+              background: "rgba(232, 119, 46,.10)",
+              border: "1px solid rgba(232, 119, 46,.10)",
+              color: "#E8772E",
             }}
           >
             <FileText size={18} strokeWidth={2} aria-hidden="true" />

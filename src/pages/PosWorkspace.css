@@ -37,3 +37,7 @@
 .pos-close-discard { border: 1px solid var(--danger); background: var(--danger); color: white; }
 .pos-window-confirm button:focus-visible { outline: 2px solid var(--text-muted); outline-offset: 3px; }
 @media (max-width: 420px) { .pos-window-confirm { flex-direction: column; } }
+/* "Bosh sahifaga qaytish" tugmasi "Orqaga"dan uzunroq — mijoz oynalari undan keyin boshlansin, ustiga chiqmasin. */
+.app-pos-content:has(> .app-back-button.is-home-back) .pos-window-bar { padding-left: 252px; }
+.app-pos-content:has(> .pos-workspace) > .app-back-button.is-home-back { white-space: nowrap; }
+@media (max-width: 700px) { .app-pos-content:has(> .app-back-button.is-home-back) .pos-window-bar { padding-left: 12px; } }

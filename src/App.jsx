@@ -478,13 +478,14 @@ function Shell({ onLogout, user, initialPage }) {
       setPosCartOpen(false);
       return;
     }
-    if (page === "sales-pos" && routeRef.current.history.length > 0) {
+    // "Qo'shimcha sotuv" sahifasidagi tugma doim Bosh sahifaga qaytaradi (oldingi sahifaga emas).
+    if (page === "sales-pos") {
       if (additionalPosBackTimerRef.current) return;
       setAdditionalPosTransitionLoading(true);
       additionalPosBackTimerRef.current = window.setTimeout(() => {
         additionalPosBackTimerRef.current = null;
         setAdditionalPosTransitionLoading(false);
-        goBack();
+        navigateImmediately("dashboard");
       }, 1000);
       return;
     }
@@ -517,15 +518,19 @@ function Shell({ onLogout, user, initialPage }) {
         <main ref={contentRef} className={`app-main-view flex-1 overflow-y-auto p-6 ${isPosPage ? "app-pos-main" : ""}${page === "ai-chat" ? " ai-chat-shell-scroll" : ""}`} style={page === "sales-pos" ? { paddingLeft: "clamp(12px, 1.2vw, 24px)", paddingRight: "clamp(12px, 1.2vw, 24px)" } : undefined}>
           <div className={`${isPosPage ? "app-pos-content" : "app-page-content"}${page === "sales-pos" || page === "drafts" ? " app-page-content-fluid" : ""}`}>
 
-            {(history.length > 0 || (page === "ustolar" && profileUsta) || (isPosPage && posCartOpen)) && !hasOwnBackButton && !(page === "orders" && ordersEditorOpen) && (
-              <button
-                type="button"
-                onClick={handleShellBack}
-                aria-label={tx(isPosPage && posCartOpen ? "Mahsulot tanlashga qaytish" : "Oldingi sahifaga qaytish")}
-                className={`app-back-button${isPosPage && posCartOpen ? " is-cart-back" : ""}`}
-              >
-                <ArrowLeft size={16} aria-hidden="true" style={{ flexShrink: 0 }} />{tx("Orqaga")}</button>
-            )}
+            {(history.length > 0 || page === "sales-pos" || (page === "ustolar" && profileUsta) || (isPosPage && posCartOpen)) && !hasOwnBackButton && !(page === "orders" && ordersEditorOpen) && (() => {
+              const cartBack = isPosPage && posCartOpen;
+              const homeBack = page === "sales-pos" && !cartBack;
+              return (
+                <button
+                  type="button"
+                  onClick={handleShellBack}
+                  aria-label={tx(cartBack ? "Mahsulot tanlashga qaytish" : homeBack ? "Bosh sahifaga qaytish" : "Oldingi sahifaga qaytish")}
+                  className={`app-back-button${cartBack ? " is-cart-back" : ""}${homeBack ? " is-home-back" : ""}`}
+                >
+                  <ArrowLeft size={16} aria-hidden="true" style={{ flexShrink: 0 }} />{tx(homeBack ? "Bosh sahifaga qaytish" : "Orqaga")}</button>
+              );
+            })()}
             {page === "sales-pos" && isPosPage && (
               <button
                 type="button"

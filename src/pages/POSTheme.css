@@ -1,6 +1,6 @@
 /* Shared dark palette for the catalog, cart, order and payment states. */
 html[data-theme="dark"] .pos-container {
-  --pos-accent: #93c5fd;
+  --pos-accent: var(--primary-border);
   --pos-selected: #203452;
 }
 
@@ -98,11 +98,11 @@ html[data-theme="dark"] .pos-container :is(.pos-payment-selected strong, .pos-pa
   color: var(--success);
 }
 html[data-theme="dark"] .pos-container.pos-split-layout .pos-order-footer .checkout-btn {
-  background: #2563eb;
+  background: var(--primary);
   color: #fff;
 }
 html[data-theme="dark"] .pos-container.pos-split-layout .pos-order-footer .checkout-btn:hover:not(:disabled) {
-  background: #1d4ed8;
+  background: var(--primary-hover);
 }
 html[data-theme="dark"] .pos-container.pos-split-layout .pos-order-footer .checkout-btn:disabled {
   background: var(--input-bg);
@@ -124,11 +124,11 @@ html[data-theme="dark"] .pos-cart-all-dialog {
 }
 html[data-theme="dark"] :is(.pos-cart-all-list > div, .pos-cart-all-total) { border-color: var(--border); }
 html[data-theme="dark"] .pos-cart-all-title button { color: var(--text-muted); }
-html[data-theme="dark"] .pos-cart-all-list strong { color: #93c5fd; }
+html[data-theme="dark"] .pos-cart-all-list strong { color: var(--primary-border); }
 html[data-theme="dark"] .pos-cart-all-receipt {
   background: var(--brand-light);
   border-color: var(--brand-border);
-  color: #93c5fd;
+  color: var(--primary-border);
 }
 
 html[data-theme="dark"] .pos-container :is(.pos-address-number, .pos-address-card-count) {

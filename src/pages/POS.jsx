@@ -595,6 +595,8 @@ export default function POS({ cartWindowOpen = false, onCartWindowChange, draftK
           addressId,
           name: item.name,
           price: line.price !== undefined ? line.price : Number(defectLine ? item.defectPrice : item.price),
+          // Asl (katalogdagi) narx — oynada narx o'zgartirilsa ham xarid tafsilotlarida solishtirish uchun saqlanadi.
+          originalPrice: Number(defectLine ? item.defectPrice ?? item.price : item.price) || 0,
           image: item.image,
           qty: line.quantity,
           discount: 0,
@@ -1305,6 +1307,7 @@ export default function POS({ cartWindowOpen = false, onCartWindowChange, draftK
           deliveryStatus: pickupPending ? "waiting" : "delivered",
           name: item.name,
           price: Number(item.price),
+          ...(Number(item.originalPrice) > 0 ? { originalPrice: Number(item.originalPrice) } : {}),
           qty: Number(item.qty),
           ...(item.defectId ? { defectId: item.defectId, defectStatus: item.defectStatus, defectReason: item.defectReason, isDefectSale: true } : {}),
           ...(Number(item.usdRate) > 0 ? { usdRate: Number(item.usdRate), priceCurrency: item.priceCurrency || "UZS", rateSource: item.rateSource || "", priceUsd: Math.round((Number(item.price) / Number(item.usdRate)) * 100) / 100 } : {}),

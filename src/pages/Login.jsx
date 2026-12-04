@@ -2,8 +2,9 @@ import { translateText as tx } from "../locales/translateText";
 import { useLanguage as useUILanguage } from "../context/LanguageContext";
 import './Login.css';
 import { useState } from "react";
-import { Eye, EyeOff, Store, ArrowRight, CheckCircle2, Lock } from "lucide-react";
+import { Eye, EyeOff, ArrowRight, CheckCircle2, Lock } from "lucide-react";
 import { useLanguage } from "../context/LanguageContext";
+import BrandMark from "../components/BrandMark";
 import { authenticate, getDirector, readLocalLogin, registerDirector } from "../data/accessStore";
 import PasswordRecovery from "./PasswordRecovery";
 import { LOGIN_SCOPES, useLoginLock } from "../data/loginThrottle";
@@ -64,7 +65,7 @@ export default function Login({ onLogin, tenantId, tenantInvite }) {
         className="hidden lg:flex w-1/2 flex-col justify-between p-12 relative overflow-hidden"
         style={{
           background:
-            "linear-gradient(145deg,#1E3A8A 0%,var(--brand) 50%,var(--violet) 100%)",
+            "linear-gradient(145deg,#C2601F 0%,var(--brand) 50%,var(--violet) 100%)",
         }}
       >
         {/* Grid overlay */}
@@ -101,15 +102,7 @@ export default function Login({ onLogin, tenantId, tenantInvite }) {
             ))}
           </div>
           <div className="flex items-center gap-3">
-            <div
-              className="w-10 h-10 rounded-xl flex items-center justify-center"
-              style={{
-                background: "rgba(255,255,255,0.15)",
-                backdropFilter: "blur(8px)",
-              }}
-            >
-              <Store size={20} color="white" />
-            </div>
+            <BrandMark size={40} />
             <div>
               <div
                 className="text-white font-display font-extrabold text-lg"
@@ -165,14 +158,7 @@ export default function Login({ onLogin, tenantId, tenantInvite }) {
       <div className="flex-1 flex items-center justify-center px-6 py-12">
         <div className="w-full max-w-md fade-in">
           <div className="flex lg:hidden items-center gap-2.5 mb-8">
-            <div
-              className="w-9 h-9 rounded-xl flex items-center justify-center"
-              style={{
-                background: "linear-gradient(135deg,var(--brand),var(--violet))",
-              }}
-            >
-              <Store size={18} color="white" />
-            </div>
+            <BrandMark size={36} />
             <span
               className="font-display font-bold text-lg"
               style={{
@@ -283,7 +269,7 @@ export default function Login({ onLogin, tenantId, tenantInvite }) {
                 fontFamily: "'Manrope',sans-serif",
                 background:
                   "linear-gradient(135deg,var(--brand) 0%,var(--brand-hover) 100%)",
-                boxShadow: "0 4px 16px rgba(37,99,235,0.35)",
+                boxShadow: "0 4px 16px rgba(232, 119, 46,0.35)",
                 opacity: loading ? 0.8 : locked ? 0.6 : 1,
                 cursor: locked ? "not-allowed" : "pointer",
               }}

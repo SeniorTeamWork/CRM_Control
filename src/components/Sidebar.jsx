@@ -2,6 +2,7 @@ import { translateText as tx } from "../locales/translateText";
 import { useLanguage as useUILanguage } from "../context/LanguageContext";
 import React, { useState, useEffect } from "react";
 import "./Sidebar.css";
+import BrandMark from "./BrandMark";
 import { useTenantCompanyName } from "../data/tenantBrand";
 
 import {
@@ -23,7 +24,7 @@ import {
   RotateCcw,
   ArrowLeftRight,
   // Building2,
-  Store,
+
   X,
   DollarSign,
   CreditCard,
@@ -319,19 +320,21 @@ export default function Sidebar({
             flexShrink: 0,
           }}
         >
-          <div className="flex items-center gap-3 flex-1 min-w-0">
-            <div
-              className="flex items-center justify-center rounded-xl shrink-0"
-              style={{
-                width: 36,
-                height: 36,
-                background:
-                  "linear-gradient(135deg, var(--brand, #6366f1) 0%, var(--violet, #8b5cf6) 100%)",
-                flexShrink: 0,
-              }}
-            >
-              <Store size={18} color="white" />
-            </div>
+          <div className={`flex items-center gap-3 flex-1 min-w-0${!isMobile && collapsed ? " justify-center" : ""}`}>
+            {!isMobile && collapsed ? (
+              <button
+                type="button"
+                onClick={() => onCollapse(false)}
+                title={tx("Menyuni ochish")}
+                aria-label={tx("Menyuni ochish")}
+                className="shrink-0 rounded-[10px] transition-transform hover:scale-105"
+                style={{ cursor: "pointer", padding: 0, background: "none", border: 0 }}
+              >
+                <BrandMark size={36} />
+              </button>
+            ) : (
+              <BrandMark size={36} />
+            )}
 
             {(!collapsed || isMobile) && (
               <div
@@ -363,7 +366,7 @@ export default function Sidebar({
             >
               <X size={20} />
             </button>
-          ) : (
+          ) : collapsed ? null : (
             <button
               onClick={() => onCollapse(!collapsed)}
               className="p-1.5 rounded-lg transition-colors shrink-0"
@@ -399,7 +402,7 @@ export default function Sidebar({
                     className="crm-nav-item flex items-center w-full rounded-xl px-2.5 py-2 text-sm transition-all group"
                     style={{
                       color: hasActive
-                        ? "var(--brand, #6366f1)"
+                        ? "var(--brand, #E8772E)"
                         : "var(--text-secondary, #4b5563)",
                       background: "transparent",
                       fontWeight: 500,
@@ -410,7 +413,7 @@ export default function Sidebar({
                       size={17}
                       style={{
                         color: hasActive
-                          ? "var(--brand, #6366f1)"
+                          ? "var(--brand, #E8772E)"
                           : "var(--text-muted, #6b7280)",
                         flexShrink: 0,
                       }}
@@ -458,12 +461,12 @@ export default function Sidebar({
                           style={{
                             color:
                               sidebarActive === child.id
-                                ? "var(--brand, #6366f1)"
+                                ? "var(--brand, #E8772E)"
                                 : "var(--text-muted, #6b7280)",
 
                             background:
                               sidebarActive === child.id
-                                ? "var(--brand-light, #eeefff)"
+                                ? "var(--brand-light, #FDF1E8)"
                                 : "transparent",
 
                             fontWeight:
@@ -507,11 +510,11 @@ export default function Sidebar({
                 className="crm-nav-item flex items-center w-full rounded-xl px-2.5 py-2 text-sm transition-all relative"
                 style={{
                   color: isActive
-                    ? "var(--brand, #6366f1)"
+                    ? "var(--brand, #E8772E)"
                     : "var(--text-secondary, #4b5563)",
 
                   background: isActive
-                    ? "var(--brand-light, #eeefff)"
+                    ? "var(--brand-light, #FDF1E8)"
                     : "transparent",
 
                   fontWeight: isActive ? 600 : 500,
@@ -523,7 +526,7 @@ export default function Sidebar({
                   size={17}
                   style={{
                     color: isActive
-                      ? "var(--brand, #6366f1)"
+                      ? "var(--brand, #E8772E)"
                       : "var(--text-muted, #6b7280)",
                     flexShrink: 0,
                   }}
@@ -612,7 +615,7 @@ export default function Sidebar({
                 className="w-8 h-8 rounded-xl flex items-center justify-center text-white text-xs font-bold shrink-0"
                 style={{
                   background:
-                    "linear-gradient(135deg, var(--brand, #6366f1), var(--violet, #8b5cf6))",
+                    "linear-gradient(135deg, var(--brand, #E8772E), var(--violet, #E8772E))",
                   fontSize: 11,
                 }}
               >
@@ -722,7 +725,7 @@ export default function Sidebar({
                 height: "54px",
                 borderRadius: "16px",
                 background:
-                  "linear-gradient(135deg, var(--brand, #6366f1), var(--violet, #8b5cf6))",
+                  "linear-gradient(135deg, var(--brand, #E8772E), var(--violet, #E8772E))",
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
@@ -783,7 +786,7 @@ export default function Sidebar({
               <Phone
                 size={19}
                 style={{
-                  color: "var(--brand, #6366f1)",
+                  color: "var(--brand, #E8772E)",
                   flexShrink: 0,
                 }}
               />
@@ -831,7 +834,7 @@ export default function Sidebar({
               <MessageCircle
                 size={19}
                 style={{
-                  color: "var(--brand, #6366f1)",
+                  color: "var(--brand, #E8772E)",
                   flexShrink: 0,
                 }}
               />
@@ -866,7 +869,7 @@ export default function Sidebar({
               style={{
                 padding: "14px",
                 borderRadius: "14px",
-                background: "var(--brand-light, #eeefff)",
+                background: "var(--brand-light, #FDF1E8)",
                 color: "var(--text-secondary, #4b5563)",
                 fontSize: "13px",
                 lineHeight: 1.6,
@@ -888,7 +891,7 @@ export default function Sidebar({
                 borderRadius: "12px",
                 padding: "12px",
                 background:
-                  "linear-gradient(135deg, var(--brand, #6366f1), var(--violet, #8b5cf6))",
+                  "linear-gradient(135deg, var(--brand, #E8772E), var(--violet, #E8772E))",
                 color: "white",
                 fontSize: "14px",
                 fontWeight: 700,

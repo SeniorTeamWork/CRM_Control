@@ -306,7 +306,7 @@
 }
 
 .modal-icon {
-  color: var(--brand, #4f46e5);
+  color: var(--brand, var(--primary));
 }
 
 .modal-close-btn {
@@ -393,7 +393,7 @@
 .help-card-value {
   font-size: 14px;
   font-weight: 600;
-  color: var(--brand, #4f46e5);
+  color: var(--brand, var(--primary));
   text-decoration: none;
 }
 

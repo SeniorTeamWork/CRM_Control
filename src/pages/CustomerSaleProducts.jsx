@@ -60,7 +60,14 @@ export function SaleProductList({ sale, returnRecords = [], onReturn = () => {} 
     const unitPrice = Math.round(Number(item.price ?? (baseLineTotal / Math.max(1, quantity))) * salePriceFactor);
     const lineTotal = Math.round(baseLineTotal * salePriceFactor);
     const returnedAmount = recordedReturnedAmount || returnedQuantity * unitPrice;
+    // Asl narx: sotuv paytida saqlangan katalog narxi; eski sotuvlarda (yaroqli tovar uchun) hozirgi katalog narxi.
+    const catalogProduct = catalogProducts.find((product) => String(product.id) === String(item.id));
+    const originalUnitPrice = Number(item.originalPrice) > 0
+      ? Number(item.originalPrice)
+      : !isDefectiveLine(item) && Number(catalogProduct?.price) > 0 ? Number(catalogProduct.price) : 0;
     return {
+      originalUnitPrice,
+      originalTotal: originalUnitPrice * quantity,
       item,
       index,
       returnKey,
@@ -104,6 +111,13 @@ export function SaleProductList({ sale, returnRecords = [], onReturn = () => {} 
             const goodTotal = goodLines.reduce((sum, line) => sum + line.lineTotal, 0);
             const defectiveTotal = defectiveLines.reduce((sum, line) => sum + line.lineTotal, 0);
             const total = goodTotal + defectiveTotal;
+            const originalKnown = group.lines.every((line) => line.originalUnitPrice > 0);
+            const originalTotal = group.lines.reduce((sum, line) => sum + line.originalTotal, 0);
+            const originalDifference = total - originalTotal;
+            const originalNote = (lines) => {
+              const known = lines.filter((line) => line.originalUnitPrice > 0);
+              return known.length ? `${tx("Asl narxi")}: ${known.map((line) => `${formatCurrency(line.originalUnitPrice)} × ${line.quantity.toLocaleString("uz-UZ")}`).join(" · ")}` : "";
+            };
             const returnedAmount = group.lines.reduce((sum, line) => sum + line.returnedAmount, 0);
             const goodReturnLine = goodLines.find((line) => line.remainingQuantity > 0);
             const defectiveReturnLine = defectiveLines.find((line) => line.remainingQuantity > 0);
@@ -123,20 +137,26 @@ export function SaleProductList({ sale, returnRecords = [], onReturn = () => {} 
                   )}
                   <div className="customer-sale-condition-list">
                     {goodQuantity > 0 && <div className="customer-sale-condition is-good">
-                      <div><b>{tx("Yaroqli")}: {goodQuantity.toLocaleString("uz-UZ")} {tx("dona")}</b><small>{priceBreakdown(goodLines)}</small></div>
+                      <div><b>{tx("Yaroqli")}: {goodQuantity.toLocaleString("uz-UZ")} {tx("dona")}</b><small>{priceBreakdown(goodLines)}</small>{originalNote(goodLines) && <small className="customer-sale-original-note">{originalNote(goodLines)}</small>}</div>
                       <strong>{formatCurrency(goodTotal)}</strong>
                       <div className="customer-sale-condition-actions"><button type="button" className={`customer-product-return customer-product-return-compact ${goodReturnLine ? "" : "is-requested"}`} onClick={() => goodReturnLine && onReturn(sale, goodReturnLine.item, goodReturnLine.index)} disabled={!goodReturnLine}>
                         {goodReturnLine ? <RotateCcw size={13} /> : <CheckCircle size={13} />}{tx(goodReturnLine ? "Tovarni qaytarish" : "Qaytarilgan")}
                       </button></div>
                     </div>}
                     {defectiveQuantity > 0 && <div className="customer-sale-condition is-defective">
-                      <div><b>{tx("Brak")}: {defectiveQuantity.toLocaleString("uz-UZ")} {tx("dona")}</b><small>{priceBreakdown(defectiveLines)}</small></div>
+                      <div><b>{tx("Brak")}: {defectiveQuantity.toLocaleString("uz-UZ")} {tx("dona")}</b><small>{priceBreakdown(defectiveLines)}</small>{originalNote(defectiveLines) && <small className="customer-sale-original-note">{originalNote(defectiveLines)}</small>}</div>
                       <strong>{formatCurrency(defectiveTotal)}</strong>
                       <div className="customer-sale-condition-actions"><button type="button" className={`customer-product-return customer-product-return-compact ${defectiveReturnLine ? "" : "is-requested"}`} onClick={() => defectiveReturnLine && onReturn(sale, defectiveReturnLine.item, defectiveReturnLine.index)} disabled={!defectiveReturnLine}>
                         {defectiveReturnLine ? <RotateCcw size={13} /> : <CheckCircle size={13} />}{tx(defectiveReturnLine ? "Tovarni qaytarish" : "Qaytarilgan")}
                       </button></div>
                     </div>}
                   </div>
+                  {originalKnown && originalTotal > 0 && (
+                    <div className="customer-sale-product-total customer-sale-original-total">
+                      <span>{tx("Asl narxlar bo'yicha umumiy")}</span>
+                      <b>{formatCurrency(originalTotal)}{originalDifference !== 0 && <em className={originalDifference < 0 ? "is-less" : "is-more"}> ({originalDifference > 0 ? "+" : "−"}{formatCurrency(Math.abs(originalDifference))})</em>}</b>
+                    </div>
+                  )}
                   <div className="customer-sale-product-total"><span>{tx("Umumiy summa")}</span><b>{formatCurrency(total)}</b></div>
                   {returnedAmount > 0 && <span className="customer-sale-product-return-detail">{tx("Qaytarilgan summa")}: − {formatCurrency(returnedAmount)} · {tx("Qaytarilgan miqdor")}: {group.lines.reduce((sum, line) => sum + line.returnedQuantity, 0).toLocaleString("uz-UZ")} {tx("dona")}</span>}
                 </div>

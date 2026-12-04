@@ -6,7 +6,8 @@ import { ArrowDownLeft, ArrowUpRight, HandCoins, Package, RotateCcw, Wallet } fr
 import Modal from "../components/Modal";
 import { translateText as tx } from "../locales/translateText";
 import { formatCurrency } from "../data/currency";
-import { returnReceivable } from "../data/supplierReturns";
+import { returnOverpaid, returnReceivable } from "../data/supplierReturns";
+import { returnTakenSummary } from "../components/SupplierReturns";
 
 const money = (value) => formatCurrency(value);
 const num = (value) => Math.max(0, Number(value) || 0);
@@ -178,9 +179,11 @@ function HistoryDetailModal({ event, close, openOrder, downloadPaymentReceipt })
         ["Bizning qarzimizdan ayirildi", money(record.debtOffset), "var(--brand)"],
         record.version === 2 && ["Ta'minotchi qaytarishi kerak edi", money(record.refundDue)],
         record.version === 2 && ["Ta'minotchi qaytargan", money(record.refundedAmount), "var(--success)"],
+        returnOverpaid(record) > 0 && ["Ortiqcha olingan", money(returnOverpaid(record)), "var(--success)"],
         record.version === 2 && ["Ta'minotchining bizga qolgan qarzi", money(returnReceivable(record)), returnReceivable(record) > 0 ? "var(--danger)" : undefined],
         ["Buyurtma", orderLabel(record.orderId)],
       ]}/>
+      {record.version === 2 && <p className="text-sm font-semibold p-3 rounded-lg" style={{ background: "var(--primary-light)", border: "1px solid var(--primary-border)" }}>{returnTakenSummary(record)}</p>}
       {refunds.length > 0 && <section><h4 className="font-semibold text-sm mb-2">{tx("Ta'minotchidan qaytgan pullar")}</h4><div className="space-y-1">{refunds.map((item) => <div key={item.id} className="flex justify-between gap-3 p-2 rounded-lg text-xs" style={{ background: item.id === payment?.id ? "var(--success-light)" : "var(--surface-2)" }}><span>{dateTime(item.date)} · {tx(item.kind === "initial" ? "Qaytarish paytida" : "Keyin to'ladi")}</span><b style={{ color: "var(--success)" }}>+{money(item.amount)}</b></div>)}</div></section>}
     </>;
   } else {

@@ -30,7 +30,7 @@ export const KpiCard = ({
           : "1px solid var(--border)",
 
         boxShadow: active
-          ? "0 10px 30px rgba(37,99,235,0.15)"
+          ? "0 10px 30px rgba(232, 119, 46,0.15)"
           : "0 2px 8px rgba(15,23,42,0.04)",
 
         transition:
@@ -54,7 +54,7 @@ export const KpiCard = ({
 
         e.currentTarget.style.boxShadow =
           active
-            ? "0 10px 30px rgba(37,99,235,0.15)"
+            ? "0 10px 30px rgba(232, 119, 46,0.15)"
             : "0 2px 8px rgba(15,23,42,0.04)";
 
         e.currentTarget.style.borderColor =

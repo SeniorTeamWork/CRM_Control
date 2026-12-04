@@ -202,3 +202,14 @@
   }
 }
 
+
+.supplier-return-taken-summary{margin:0;padding:10px 12px;border-radius:10px;background:var(--primary-light);border:1px solid var(--primary-border);font-size:13px;font-weight:600;color:var(--text-primary)}
+.supplier-return-totals .is-overpaid dd,.supplier-return-overpaid{color:var(--success)}
+.supplier-return-overpaid{display:block;font-size:11px;font-weight:600}
+
+/* Jadval kengligi ota blokni kengaytirmasin: keng bo'lsa ichida gorizontal skrol chiqadi. */
+.supplier-return-dashboard{grid-template-columns:minmax(0,1fr);min-width:0;max-width:100%}
+.supplier-return-dashboard>.supplier-return-ledger,.supplier-return-ledger{min-width:0;max-width:100%;box-sizing:border-box}
+.supplier-return-scroll{width:100%;max-width:100%;min-width:0;overflow-x:auto;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;scrollbar-width:thin}
+.supplier-return-scroll::-webkit-scrollbar{height:8px}
+.supplier-return-scroll::-webkit-scrollbar-thumb{background:var(--border);border-radius:99px}
