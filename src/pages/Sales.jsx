@@ -59,14 +59,14 @@ export default function Sales({ onNavigate }) {
   const { lang } = useUILanguage();
   const [sales, setSales] = useState(() => {
     const payments = readDebtPayments();
-    return [...readPosSales()].map((sale) => withDebtBalance(sale, payments));
+    return [...readPosSales()].sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0)).map((sale) => withDebtBalance(sale, payments));
   });
   // Boshqa kassir yoki kompyuterda o'zgarsa, Supabase'dan kelgan yangi holat qayta o'qiladi.
   const dataVersion = useDataVersion();
   useEffect(() => {
     if (!dataVersion) return;
     const payments = readDebtPayments();
-    setSales([...readPosSales()].map((sale) => withDebtBalance(sale, payments)));
+    setSales([...readPosSales()].sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0)).map((sale) => withDebtBalance(sale, payments)));
   }, [dataVersion]);
   const approvedReturns = (getReturns() || []).filter((item) => item.status === "approved");
   const salesWithReturns = sales.map((sale) => {

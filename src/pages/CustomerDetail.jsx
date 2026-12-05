@@ -1,5 +1,5 @@
 import { formatCardNumber, resolveReceivingCard } from "../data/directorCards";
-import { returnKeyFor, returnedQuantityFor } from './customerDetailHelpers';
+import { overpaidFor, returnKeyFor, returnedQuantityFor } from './customerDetailHelpers';
 import { SaleProductList, uniqueSaleProductCount } from './CustomerSaleProducts';
 import { DebtPaymentModal } from './CustomerDebtPaymentModal';
 import { CustomerGeneralPayModal, CustomerHistoryTab, buildCustomerHistory } from './CustomerHistory';
@@ -104,7 +104,7 @@ export default function CustomerDetail({ customerId, saleCustomer, onBack, onNav
     sale.customer.trim().toLowerCase() === customer.name.trim().toLowerCase()
   );
   const profileSales = (liveCustomerSales.length > 0 ? liveCustomerSales : (saleCustomer?.sales || []))
-    .map((sale) => withDebtBalance(sale, paymentRecords)).map((sale) => {
+    .map((sale) => ({ ...withDebtBalance(sale, paymentRecords), overpaidAmount: overpaidFor(sale) })).map((sale) => {
         const saleReturnedAmount = customerReturns
           .filter((record) => String(record.saleId) === String(sale.id))
           .reduce((sum, record) => sum + Number(record.amount || 0), 0);
@@ -148,6 +148,7 @@ export default function CustomerDetail({ customerId, saleCustomer, onBack, onNav
     }, 0)
     : Number(sale.products || 0)), 0);
   const customerSpentAfterReturns = profileSales.reduce((sum, sale) => sum + Number(sale.amount || 0), 0);
+  const totalOverpaid = profileSales.reduce((sum, sale) => sum + sale.overpaidAmount, 0);
   const debtSales = profileSales.filter((sale) => Number(sale.debtBalance || 0) > 0);
   const activeDebtSale = debtSales.find((sale) => sale.id === debtDetailSaleId);
   const activeDebtReturns = activeDebtSale ? customerReturns.filter((record) => String(record.saleId) === String(activeDebtSale.id)) : [];
@@ -895,10 +896,17 @@ export default function CustomerDetail({ customerId, saleCustomer, onBack, onNav
                 icon: CheckCircle,
                 label: "To'langan",
                 // Shu paytgacha mijoz bizga to'lagan jami summa (xarid paytida + qarz to'lovlari).
-                value: formatCurrency(profileSales.reduce((sum, sale) => sum + Number(sale.paidAmount || 0), 0)),
+                value: formatCurrency(profileSales.reduce((sum, sale) => sum + Number(sale.paidAmount || 0), 0) + totalOverpaid),
                 color: "var(--success)",
                 bg: "var(--success-light)",
               },
+              ...(totalOverpaid > 0 ? [{
+                icon: DollarSign,
+                label: "Ortiqcha to'lov",
+                value: `+${formatCurrency(totalOverpaid)}`,
+                color: "var(--success)",
+                bg: "var(--success-light)",
+              }] : []),
             ].map((s) => (
               <div
                 key={s.label}
@@ -1093,7 +1101,9 @@ export default function CustomerDetail({ customerId, saleCustomer, onBack, onNav
                                 "var(--text-primary)",
                             }}
                           >
-                            {formatCurrency(s.amount)}</td>
+                            {formatCurrency(s.amount)}
+                            {s.overpaidAmount > 0 && <small style={{ display: "block", color: "var(--success)" }}>{tx("Ortiqcha to'lov")}: +{formatCurrency(s.overpaidAmount)}</small>}
+                          </td>
 
                           <td
                             className="px-5 py-3.5 text-sm font-semibold"
@@ -1789,8 +1799,9 @@ export default function CustomerDetail({ customerId, saleCustomer, onBack, onNav
                     ["Umumiy xarid summasi", formatCurrency(Number(sale.amount || 0) + returnedAmount)],
                     ["Qaytarilgan summa", `− ${formatCurrency(returnedAmount)}`],
                     ["Qaytarilgan miqdor", `${returnedQuantity.toLocaleString("uz-UZ")} ${tx("dona")}`],
-                    ["Jami to‘langan", formatCurrency(paidAmount)],
+                    ["Jami to‘langan", formatCurrency(paidAmount + sale.overpaidAmount)],
                     ["Qolgan qarz", formatCurrency(Number(sale.debtBalance || 0))],
+                    ...(sale.overpaidAmount > 0 ? [["Ortiqcha to'lov", `+${formatCurrency(sale.overpaidAmount)}`]] : []),
                   ].map(([label, value], index) => <div className={index === 2 ? "is-returned" : index === 5 && Number(sale.debtBalance || 0) > 0 ? "is-debt" : ""} key={label}><small>{tx(label)}</small><b>{value}</b></div>)}
                 </div>
               </div>

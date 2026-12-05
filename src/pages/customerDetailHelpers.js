@@ -11,3 +11,6 @@ export const returnedQuantityFor = (records, key, quantity, item = null) => {
 };
 
 export { startsWithCapital } from "./posHelpers";
+
+// Mijoz xarid summasidan ortiq bergan pul. Qaytarishdan oldingi (asl) sotuv bo‘yicha hisoblanadi.
+export const overpaidFor = (sale) => Math.max(0, Number(sale.overpaidAmount ?? Number(sale.initialPaidAmount || 0) - Number(sale.amount || 0)) || 0);
