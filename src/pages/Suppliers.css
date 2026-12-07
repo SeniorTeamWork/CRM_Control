@@ -445,3 +445,37 @@
 .supplier-profile-eye { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; padding: 0; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--brand); cursor: pointer; transition: background .18s ease, border-color .18s ease, transform .18s ease; }
 .supplier-profile-eye:hover { background: var(--brand-light); border-color: var(--brand); transform: translateY(-1px); }
 .supplier-profile-eye:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+
+/* Tovar nomi takliflari: oldin qabul qilingan mahsulotlar ma'lumotlari bilan */
+.supplier-product-suggestions { right: auto; width: max(100%, min(560px, calc(100vw - 64px))); max-height: 280px; }
+.supplier-product-suggestions button { border-bottom: 1px solid var(--border-subtle); }
+.supplier-product-suggestions button:last-child { border-bottom: 0; }
+.supplier-product-suggestions b { font-weight: 700; }
+.supplier-product-suggestions .supplier-suggestion-short { color: var(--primary); font-weight: 600; }
+.supplier-product-suggestions small { display: block; margin-top: 3px; font-size: 12px; color: var(--text-muted); white-space: normal; }
+
+/* Tan narxi valyutasi (har bir tovar uchun alohida): UZS | USD | 1$ = kurs */
+.receipt-cost-field { position: relative; min-width: 0; }
+.receipt-currency-toggle { position: absolute; top: -5px; right: 0; z-index: 1; display: inline-flex; align-items: center; gap: 2px; padding: 2px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface-2); }
+.receipt-currency-toggle button { height: 22px; padding: 0 8px; border: 0; border-radius: 7px; background: transparent; color: var(--text-secondary); font-size: 11px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+.receipt-currency-toggle button.is-active { background: var(--brand); color: #fff; }
+.receipt-currency-toggle button.is-rate { border-left: 1px solid var(--border); border-radius: 0 7px 7px 0; font-weight: 600; }
+.receipt-currency-toggle button:disabled { opacity: .5; cursor: not-allowed; }
+
+/* Qo'shilgan (hali saqlanmagan) tovarlar: ixcham karta — ko'pi bilan 2 qator */
+/* 4 ta tovardan ko'p bo'lsa ro'yxat ichida pastga skrol bo'ladi */
+.pending-receipt-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin: 8px 0 12px; min-width: 0; max-height: 232px; overflow-x: hidden; overflow-y: auto; padding-right: 2px; }
+.pending-receipt-card { min-width: 0; display: flex; align-items: center; gap: 12px; padding: 7px 12px; border: 1px solid var(--brand-border, var(--border)); border-left: 3px solid var(--brand); border-radius: 10px; background: var(--brand-light, var(--surface-2)); font-size: 12px; line-height: 1.45; color: var(--text-secondary); }
+.pending-receipt-head, .pending-receipt-line { display: flex; align-items: center; gap: 8px; min-width: 0; white-space: nowrap; overflow: hidden; }
+.pending-receipt-head > b { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--text-primary); font-size: 12.5px; }
+.pending-receipt-meta { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--text-muted); font-size: 11px; }
+.pending-receipt-badge { flex: 0 0 auto; padding: 1px 7px; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); color: var(--text-secondary); font-size: 10.5px; font-weight: 700; }
+.pending-receipt-badge.is-usd { background: #ecfdf5; border-color: #a7f3d0; color: #047857; }
+.pending-receipt-body { flex: 1 1 auto; min-width: 0; }
+.pending-receipt-remove { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 5px; align-self: center; border: 0; padding: 4px 6px; border-radius: 8px; background: transparent; color: var(--danger, #ef4444); font-size: 13px; font-weight: 700; cursor: pointer; }
+.pending-receipt-remove:hover { background: rgba(239, 68, 68, 0.08); }
+.pending-receipt-line { gap: 14px; margin-top: 2px; }
+.pending-receipt-line > span { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.pending-receipt-line b { color: var(--text-primary); }
+.pending-receipt-line em { font-style: normal; color: var(--text-muted); }
+.pending-receipt-defect { color: var(--danger); }

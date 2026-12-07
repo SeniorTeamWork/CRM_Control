@@ -19,6 +19,16 @@ export function saveDebtPayment(payment) {
   return payments;
 }
 
+// Sotuvda jami summadan ortiq olingan pul (daromadga qo'shiladi).
+export function saleOverpaidAmount(sale) {
+  if (!sale) return 0;
+  const stored = Number(sale.overpaidAmount);
+  if (Number.isFinite(stored) && stored > 0) return stored;
+  const initialPaid = Number(sale.initialPaidAmount);
+  if (!Number.isFinite(initialPaid) || sale.initialPaidAmount === undefined) return 0;
+  return Math.max(0, initialPaid - Number(sale.amount || 0));
+}
+
 export function readPosSales(key) {
   const keys = key ? [key] : [SALES_KEY, ADDITIONAL_SALES_KEY];
   return keys.flatMap((sourceSalesKey) => {

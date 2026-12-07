@@ -2,6 +2,7 @@ import { translateText as tx } from "../locales/translateText";
 import { useLanguage as useUILanguage } from "../context/LanguageContext";
 import './Login.css';
 import { useState } from "react";
+import { takeKickedNotice } from "../data/deviceSession";
 import { Eye, EyeOff, ArrowRight, CheckCircle2, Lock } from "lucide-react";
 import { useLanguage } from "../context/LanguageContext";
 import BrandMark from "../components/BrandMark";
@@ -18,7 +19,7 @@ export default function Login({ onLogin, tenantId, tenantInvite }) {
   const [email, setEmail] = useState(() => savedLogin?.login || "");
   const [password, setPassword] = useState(() => savedLogin?.password || "");
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(() => (takeKickedNotice() ? "Bu hisob bilan boshqa qurilmada kirildi. Do'kon \"1 qurilma\" rejimida — qayta kirsangiz, u qurilma chiqariladi." : ""));
   const [setupComplete, setSetupComplete] = useState(() => Boolean(getDirector()));
   const [recovering, setRecovering] = useState(false);
   const lock = useLoginLock(LOGIN_SCOPES.crm);

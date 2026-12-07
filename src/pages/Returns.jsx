@@ -1,3 +1,4 @@
+import { smartMatch } from "../data/smartSearch";
 import { documentNumbers, nextDocumentNumber } from "../data/documentNumbers";
 import { printReturnReceipt, downloadReturnPdf, downloadReturnExcel } from "../data/returnReceipt";
 import { PaymentSuccessAnimation } from "./PosPaymentPanel";
@@ -101,15 +102,14 @@ export default function Returns() {
     group.status = group.lines.some(item => item.status === "pending") ? "pending" : group.lines.every(item => item.status === "approved") ? "approved" : "rejected";
     groups.set(id, group); return groups;
   }, new Map()).values()];
-  const query = normalizeProductText(search);
   const filtered = groupedReturns.filter((r) => {
     const product = productsForReturn.find((item) => r.productId != null && String(item.id) === String(r.productId)) || productsForReturn.find((item) => normalizeProductText(item.name) === normalizeProductText(r.product));
     const sale = salesForReturn.find((item) => String(item.id) === String(r.saleId));
     const matchesText = [documentNumbers(returnsList, "returns")[r.id], documentNumbers(salesForReturn, "sales")[r.saleId], r.id, r.saleId, r.productId, r.customer, r.product, r.category, product?.category, product?.sku, sale?.receiptNumber, sale?.checkNumber]
-      .some((value) => (normalizeProductText(value).startsWith(query) || normalizeProductText(value).replace(/^[sq]-/, "").startsWith(query)));
+      .some((value) => smartMatch(search, value, normalizeProductText(value).replace(/^[sq]-/, "")));
     const returned = new Date(r.date);
     const day = Number.isNaN(returned.getTime()) ? String(r.date || "").slice(0, 10) : [returned.getFullYear(), String(returned.getMonth() + 1).padStart(2, "0"), String(returned.getDate()).padStart(2, "0")].join("-");
-    return (matchesText || r.lines.some(line => [line.id, line.productId, line.product].some(value => normalizeProductText(value).startsWith(query)))) && saleMatchesProduct({ items: r.lines.map(line => ({ id: line.productId, name: line.product, category: line.category })) }, productsForReturn, categoryFilter) && matchesDateRange(day, dateFrom, dateTo);
+    return (matchesText || r.lines.some(line => smartMatch(search, line.id, line.productId, line.product))) && saleMatchesProduct({ items: r.lines.map(line => ({ id: line.productId, name: line.product, category: line.category })) }, productsForReturn, categoryFilter) && matchesDateRange(day, dateFrom, dateTo);
   });
 
   const saleNumbers = salesForReturn.reduce((numbers, sale) => {
@@ -118,7 +118,7 @@ export default function Returns() {
   }, {});
   const returnNumbers = documentNumbers(returnsList, "returns");
   const lookupQuery = normalizeText(returnLookup);
-  const saleSuggestions = lookupQuery ? salesForReturn.filter((sale) => [sale.customer, sale.customerName, sale.customerPhone, saleNumbers[String(sale.id)], sale.id, sale.saleId].some((value) => normalizeText(value).includes(lookupQuery)))
+  const saleSuggestions = lookupQuery ? salesForReturn.filter((sale) => smartMatch(lookupQuery, sale.customer, sale.customerName, sale.customerPhone, saleNumbers[String(sale.id)], sale.id, sale.saleId))
     .sort((a, b) => new Date(b.date || b.createdAt || 0) - new Date(a.date || a.createdAt || 0)) : [];
   const customerKey = sale => sale.customerId != null ? "id:" + sale.customerId : normalizeText(sale.customer || sale.customerName || "Mijoz") + "|" + normalizeText(sale.customerPhone);
   const customerChoices = [...new Map(saleSuggestions.map(sale => [customerKey(sale), sale])).values()];

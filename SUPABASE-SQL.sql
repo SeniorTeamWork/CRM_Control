@@ -35,19 +35,28 @@ end $$;
 --    yozmoqchi bo'ladi, shuning uchun qoldiq minimumdan tushganda mahsulotni saqlab bo'lmaydi.
 --    Endi bildirishnoma do'konning "bildirishnomalar" ustuniga yoziladi.
 create or replace function public.kam_qoldiq_bildirishnomasi()
-returns trigger language plpgsql as $$
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
 begin
   if new.holat in ('low', 'out') and new.holat is distinct from old.holat then
-    update public.dokonlar
-       set bildirishnomalar = bildirishnomalar || jsonb_build_array(jsonb_build_object(
-             'id', (extract(epoch from clock_timestamp()) * 1000)::bigint,
-             'turi', 'warning',
-             'sarlavha', 'Omborda mahsulot kamaydi',
-             'matn', new.nomi || ' — ' || new.qoldiq || ' dona qoldi (minimum: ' || new.min_qoldiq || ')',
-             'oqilgan', false,
-             'yaratilgan_at', now(),
-             'malumot', '{}'::jsonb))
-     where id = new.dokon_id;
+    begin
+      update public.dokonlar
+         set bildirishnomalar = coalesce(bildirishnomalar, '[]'::jsonb) || jsonb_build_array(jsonb_build_object(
+               'id', (extract(epoch from clock_timestamp()) * 1000)::bigint,
+               'turi', 'warning',
+               'sarlavha', 'Omborda mahsulot kamaydi',
+               'matn', new.nomi || ' — ' || new.qoldiq || ' dona qoldi (minimum: ' || new.min_qoldiq || ')',
+               'oqilgan', false,
+               'yaratilgan_at', now(),
+               'malumot', '{}'::jsonb))
+       where id = new.dokon_id;
+    exception when others then
+      -- Bildirishnoma yozilmasa ham mahsulot qoldig'i saqlanishi shart.
+      raise warning 'kam_qoldiq_bildirishnomasi: %', sqlerrm;
+    end;
   end if;
   return new;
 end $$;

@@ -1,3 +1,4 @@
+import { smartMatch } from "../data/smartSearch";
 import { createPortal } from "react-dom";
 import { PaymentSuccessAnimation } from "./PosPaymentPanel";
 import checkSound from "../assets/check animation sound.m4a";
@@ -7,7 +8,7 @@ import { formatCurrency, moneyInputValue, toBaseMoney } from "../data/currency";
 import { useLanguage as useUILanguage } from "../context/LanguageContext";
 import "./Suppliers.css";
 import {
-  emptyProduct, isMeterUnit, allowsDecimalUnit, unitLabel, moneyValue, moneyText,
+  SupplierSearchInput, costCurrencyFields, costUsdNote, isUsdCost, emptyProduct, isMeterUnit, allowsDecimalUnit, unitLabel, moneyValue, moneyText,
   defectQuantityOf, defectTotalOf, draftLineAmount, savedLineAmount, receivedProductAmount,
   createDefectEntry, capitalizeStart, fillFromSavedProduct, ReceiptProductFields, receiptSkuError,
 } from "./supplierReceiptFields";
@@ -24,6 +25,7 @@ import {
   DollarSign,
   AlertCircle,
   RotateCcw,
+  Trash2,
 } from "lucide-react";
 
 import Modal, { Field } from "../components/Modal";
@@ -35,6 +37,18 @@ import { getData, setData, useData, useDataVersion } from "../supabase/db";
 import { returnReceivable } from "../data/supplierReturns";
 import { getProducts, saveProducts } from "../supabase/bolimlar/mahsulotlar";
 import { getSupplierReceipts, getSuppliers, saveSupplierOrders, saveSupplierReceipts, saveSuppliers } from "../supabase/bolimlar/taminotchilar";
+
+// ISO sanani o'qiladigan ko'rinishga keltiradi; eski matnli qiymatlar o'zgarmaydi.
+const formatOrderDate = (value) => {
+  if (!value) return "—";
+  const date = new Date(value);
+  if (!/^\d{4}-\d{2}-\d{2}T/.test(String(value)) || Number.isNaN(date.getTime())) return value;
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${pad(date.getDate())}.${pad(date.getMonth() + 1)}.${date.getFullYear()} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+};
+// Hamma qatorlar bir xil o'lchov birligida bo'lsa o'sha birlik, aks holda "birlik".
+const commonUnit = (items) => { const units = [...new Set(items.map((item) => item.measurementUnit || (item.measurementType === "weight" ? "kg" : "dona")))]; return units.length === 1 ? units[0] : "birlik"; };
+const visiblePhone = (phone) => (String(phone || "").replace(/\D/g, "").length > 3 ? phone : "");
 
 const statusMap = {
   active: {
@@ -60,6 +74,38 @@ const createReceiptSupplierGroup = () => ({ key: `receipt-supplier-${Date.now()}
 const pickProduct = (source) => Object.fromEntries(
   [...Object.keys(emptyProduct), "existingId", "supplierId"].map((key) => [key, source[key]])
 );
+// Qabul ro'yxatiga qo'shilgan (hali saqlanmagan) tovar kartasi — "Yangi ta'minotchi" va "Yuk qabul" oynalarida bir xil.
+function PendingReceiptCard({ item, index, onRemove }) {
+  const usd = isUsdCost(item);
+  const qty = Number(item.receivedQuantity) || 0;
+  const unit = tx(unitLabel(item));
+  const usdText = (value) => `$${Number(value || 0).toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
+  return <div className="pending-receipt-card">
+    <div className="pending-receipt-body">
+    <div className="pending-receipt-head">
+      <b>{index + 1}. {item.productName}</b>
+      {(item.brand || item.category) && <small className="pending-receipt-meta">{[item.brand, item.category].filter(Boolean).join(" · ")}</small>}
+    </div>
+    <div className="pending-receipt-line">
+      <span>{tx("Miqdor")}: <b>{qty.toLocaleString("uz-UZ")} {unit}</b></span>
+      <span>{tx("Tan narxi")}: <b>{usd ? usdText(item.costUsd) : moneyText(moneyValue(item.cost))}</b>{usd && <em> ({moneyText(moneyValue(item.cost))})</em>}</span>
+      <span>{tx("Jami")}: <b>{usd ? usdText(Number(item.costUsd) * qty) : moneyText(draftLineAmount(item))}</b>{usd && <em> ({moneyText(draftLineAmount(item))})</em>}</span>
+      {defectQuantityOf(item) > 0 && <span className="pending-receipt-defect">{tx("Brak")}: {defectQuantityOf(item)} {unit} · {moneyText(defectTotalOf(item))}</span>}
+    </div>
+    </div>
+    <button type="button" className="pending-receipt-remove" onClick={onRemove}><Trash2 size={15} />{tx("O'chirish")}</button>
+  </div>;
+}
+
+// Qo'shilgan tovarlar bloki (sarlavha + 4 tadan keyin skrol bo'ladigan ro'yxat) — ikkala oynada bir xil.
+function PendingReceiptList({ items, onRemove, style }) {
+  if (!items.length) return null;
+  return <div style={{ padding: 12, borderRadius: 12, background: "var(--brand-light)", border: "1px solid var(--border)", minWidth: 0, maxWidth: "100%", overflow: "hidden", ...style }}>
+    <div style={{ display: "flex", justifyContent: "space-between", gap: 12, marginBottom: 8, fontSize: 12, fontWeight: 700, color: "var(--brand)" }}><span>{tx("Qo'shilgan mahsulotlar")}</span><span>{items.length} {tx("xil")} · {tx("Jami")}: {items.reduce((sum, item) => sum + Number(item.receivedQuantity || 0), 0)} {tx("dona")}</span></div>
+    <div className="pending-receipt-list" style={{ margin: 0 }}>{items.map((item, index) => <PendingReceiptCard key={item.key} item={item} index={index} onRemove={() => onRemove(item)} />)}</div>
+  </div>;
+}
+
 const hasDuplicateProducts = (drafts) => {
   const keys = drafts.map((item) => `${item.supplierId || ""}:${String(item.existingId || item.productName || "").trim().toLocaleLowerCase("uz-UZ")}`);
   return new Set(keys).size !== keys.length;
@@ -109,7 +155,7 @@ export default function Suppliers({ onNavigate, section = "suppliers" }) {
   const returnSearchQuery = returnSupplierQuery.trim().toLocaleLowerCase("uz-UZ");
   const returnSearchProducts = getProducts([]) || [];
   const returnSearchReceipts = getSupplierReceipts() || [];
-  const returnSearchSales = readList("crm_sales");
+  const returnSearchSales = [...readList("crm_sales"), ...readList("crm_additional_pos_sales")];
   const returnSupplierMatches = suppliers.map((supplier) => {
     const supplierId = String(supplier.id);
     const supplierName = String(supplier.name || "").trim().toLocaleLowerCase("uz-UZ");
@@ -143,11 +189,10 @@ export default function Suppliers({ onNavigate, section = "suppliers" }) {
     const receiptIds = receipts.flatMap((receipt) => [receipt.id, receipt.orderId, receipt.saleId, receipt.invoiceId]).filter((value) => value != null).map(String);
     const saleIds = sales.flatMap((sale) => [sale.id, sale.saleId, sale.invoiceId, sale.ticketId]).filter((value) => value != null).map(String);
     const supplierText = [supplier.name, supplier.phone, supplier.id].map((value) => String(value ?? "").toLocaleLowerCase("uz-UZ"));
-    const matchedProduct = relatedProducts.find((product) => [product.name, product.id, product.sku]
-      .some((value) => String(value ?? "").toLocaleLowerCase("uz-UZ").includes(returnSearchQuery)));
+    const matchedProduct = returnSearchQuery ? relatedProducts.find((product) => smartMatch(returnSearchQuery, product.name, product.shortName, product.id, product.sku)) : undefined;
     const matchedSaleId = saleIds.find((id) => id.toLocaleLowerCase("uz-UZ").includes(returnSearchQuery));
     const matchedOrderId = [...orderIds, ...receiptIds].find((id) => id.toLocaleLowerCase("uz-UZ").includes(returnSearchQuery));
-    const supplierMatches = supplierText.some((value) => value.includes(returnSearchQuery));
+    const supplierMatches = supplierText.some((value) => value.includes(returnSearchQuery)) || smartMatch(returnSearchQuery, supplier.name, supplier.phone);
     return {
       supplier,
       matchedProduct,
@@ -254,11 +299,30 @@ export default function Suppliers({ onNavigate, section = "suppliers" }) {
   useEffect(() => () => clearTimeout(receiptTimer.current), []);
   const knownProducts = readList("crm_products");
   const productSuggestions = productForm.supplierId
-    ? knownProducts.filter((item) => String(item.supplierId) === String(productForm.supplierId)).filter((item, index, list) => list.findIndex((match) => String(match.id) === String(item.id)) === index)
+    ? knownProducts
+      .filter((item, index, list) => list.findIndex((match) => String(match.id) === String(item.id)) === index)
+      .sort((a, b) => Number(String(b.supplierId) === String(productForm.supplierId)) - Number(String(a.supplierId) === String(productForm.supplierId)))
     : [];
   const newSupplierProductSuggestions = knownProducts;
   const chooseProduct = (product) => setProductForm((current) => fillFromSavedProduct(current, product));
   const chooseNewSupplierProduct = (product) => setForm((current) => fillFromSavedProduct(current, product));
+  // Yopish oynasidagi "Tozalash va yopish": shu oynaga kiritilgan hamma narsa o'chadi.
+  const clearNewSupplierDraft = () => {
+    setForm({ name: "", phone: "", address: "", existingSupplierId: "", ...emptyProduct, status: "active" });
+    setPendingProducts([]);
+    setReceiptSupplierGroups([]);
+    setActiveReceiptSupplierKey("");
+    setNewSupplierCashInput("");
+    setErr("");
+    setOpen(false);
+  };
+  const clearProductReceiptDraft = () => {
+    setProductForm({ supplierId: "", ...emptyProduct, packaging: "" });
+    setProductQueue([]);
+    setSupplierCashInput("");
+    setProductErr("");
+    setProductOpen(false);
+  };
   const updateProductForm = (updater) => { setProductForm(updater); setProductErr(""); };
   const updateNewSupplierForm = (updater) => { setForm(updater); setErr(""); };
   useEffect(() => {
@@ -338,6 +402,9 @@ export default function Suppliers({ onNavigate, section = "suppliers" }) {
       setShipmentInfoSkipped(true);
     }
     const target = shipmentStepTarget;
+    // Yuk oynasida yozilgan ferma nomi ta'minotchi nomi bo'sh bo'lsa unga o'tkaziladi.
+    const farmName = skipped ? "" : String(shipmentInfo.farmName || "").trim();
+    if (target === "supplier" && farmName) setForm((current) => (current.name.trim() || current.existingSupplierId ? current : { ...current, name: farmName }));
     setShipmentStepOpen(false);
     setShipmentStepTarget(null);
     if (target === "supplier") setOpen(true);
@@ -392,7 +459,8 @@ export default function Suppliers({ onNavigate, section = "suppliers" }) {
     if (hasDuplicateProducts([...pendingProducts, product])) { setErr("Bu mahsulot ushbu ta'minotchi ro'yxatida allaqachon qo'shilgan."); return false; }
     const pendingSkuError = batchSkuConflict([...pendingProducts, product]); if (pendingSkuError) { setErr(pendingSkuError); return false; }
     setPendingProducts((items) => [...items, { ...product, key: `${Date.now()}-${items.length}` }]);
-    setForm((current) => ({ ...current, ...emptyProduct, existingId: null }));
+    // Keyingi tovar uchun tanlangan valyuta va kurs saqlanib qoladi, dollar summasi tozalanadi.
+    setForm((current) => ({ ...current, ...emptyProduct, costCurrency: current.costCurrency || "UZS", usdRate: current.usdRate || 0, existingId: null }));
     setErr("");
     return true;
   };
@@ -403,7 +471,7 @@ export default function Suppliers({ onNavigate, section = "suppliers" }) {
     if (hasDuplicateProducts([...productQueue, productForm])) return setProductErr("Bu mahsulot qabul ro'yxatiga allaqachon qo'shilgan.");
     const queueSkuError = batchSkuConflict([...productQueue, productForm]); if (queueSkuError) return setProductErr(queueSkuError);
     setProductQueue((items) => [...items, { ...pickProduct(productForm), key: `${Date.now()}-${items.length}` }]);
-    setProductForm((current) => ({ ...current, ...emptyProduct, packaging: "", existingId: null, supplierId: current.supplierId }));
+    setProductForm((current) => ({ ...current, ...emptyProduct, costCurrency: current.costCurrency || "UZS", usdRate: current.usdRate || 0, packaging: "", existingId: null, supplierId: current.supplierId }));
     setProductErr("");
   };
 
@@ -430,16 +498,16 @@ export default function Suppliers({ onNavigate, section = "suppliers" }) {
         const defect = createDefectEntry(draft, existing.id, supplier, receiptId, createdAt);
         const nextDefects = defect ? [...(Array.isArray(existing.defects) ? existing.defects : []), defect] : (existing.defects || []);
         const sellableStock = Math.max(0, nextStock - nextDefectiveStock);
-        return { ...existing, measurementType: draft.measurementType || existing.measurementType || "count", measurementUnit: draft.measurementUnit || existing.measurementUnit || "dona", extraMeasurement: isMeterUnit(draft.measurementUnit) ? tx("Uzunligi (metr)") : draft.extraMeasurement, extraMeasurementValue: Number(draft.extraMeasurementValue) || 0, description: draft.description.trim() || existing.description || "", stock: nextStock, defectiveStock: nextDefectiveStock, defects: nextDefects, status: sellableStock === 0 ? "out" : sellableStock < 10 ? "low" : "active", brand: capitalizeStart(draft.brand.trim()) || existing.brand, sku: capitalizeStart(draft.sku.trim()) || existing.sku, category: capitalizeStart(draft.category.trim()) || existing.category, packaging: capitalizeStart(draft.packaging.trim()) || existing.packaging, cost: draft.cost === "" ? existing.cost : Number(draft.cost), price: draft.price === "" ? existing.price : Number(draft.price) };
+        return { ...existing, ...costCurrencyFields(draft), shortName: draft.shortName?.trim() || existing.shortName || "", measurementType: draft.measurementType || existing.measurementType || "count", measurementUnit: draft.measurementUnit || existing.measurementUnit || "dona", extraMeasurement: isMeterUnit(draft.measurementUnit) ? tx("Uzunligi (metr)") : draft.extraMeasurement, extraMeasurementValue: Number(draft.extraMeasurementValue) || 0, description: draft.description.trim() || existing.description || "", stock: nextStock, defectiveStock: nextDefectiveStock, defects: nextDefects, status: sellableStock === 0 ? "out" : sellableStock < 10 ? "low" : "active", brand: capitalizeStart(draft.brand.trim()) || existing.brand, sku: capitalizeStart(draft.sku.trim()) || existing.sku, category: capitalizeStart(draft.category.trim()) || existing.category, packaging: capitalizeStart(draft.packaging.trim()) || existing.packaging, cost: draft.cost === "" ? existing.cost : Number(draft.cost), price: draft.price === "" ? existing.price : Number(draft.price) };
       }
       const id = `${Date.now()}-manual-${index}`;
       const defect = createDefectEntry(draft, id, supplier, receiptId, createdAt);
       const sellableStock = Math.max(0, quantity - defectiveQuantity);
       return {
-        id, name: capitalizeStart(draft.productName.trim()),
+        id, name: capitalizeStart(draft.productName.trim()), shortName: draft.shortName?.trim() || "",
         description: draft.description.trim(), brand: draft.brand.trim(), sku: draft.sku.trim() || `SKU-${Date.now().toString().slice(-6)}-${index + 1}`,
         category: draft.category.trim() || "Boshqa", packaging: capitalizeStart(draft.packaging.trim()), defectiveStock: defectiveQuantity, defects: defect ? [defect] : [],
-        price: Number(draft.price) || 0, cost: Number(draft.cost) || 0, stock: quantity, measurementType: draft.measurementType || "count", measurementUnit: draft.measurementUnit || "dona",
+        price: Number(draft.price) || 0, cost: Number(draft.cost) || 0, ...costCurrencyFields(draft), stock: quantity, measurementType: draft.measurementType || "count", measurementUnit: draft.measurementUnit || "dona",
         status: sellableStock === 0 ? "out" : sellableStock < 10 ? "low" : "active", supplierId: supplier.id,
         supplierName: supplier.name, extraMeasurement: isMeterUnit(draft.measurementUnit) ? tx("Uzunligi (metr)") : draft.extraMeasurement, extraMeasurementValue: Number(draft.extraMeasurementValue) || 0, unitsPerPackage: Number(draft.unitsPerPackage) || 0,
         liters: Number(draft.liters) || 0, weight: Number(draft.weight) || 0,
@@ -449,7 +517,7 @@ export default function Suppliers({ onNavigate, section = "suppliers" }) {
     });
     const receiptLines = drafts.map((draft, index) => {
       const supplier = suppliers.find((item) => String(item.id) === String(draft.supplierId)) || { id: null, name: "Ko'chadan" };
-      return { id: productsToSave[index].id, name: productsToSave[index].name, description: draft.description.trim(), supplierId: supplier.id, supplierName: supplier.name, quantity: Math.max(0, Number(draft.receivedQuantity) || 0), defectiveQuantity: defectQuantityOf(draft), defectStatus: defectQuantityOf(draft) > 0 ? "Brak" : "", defectReason: draft.defectReason || "", defectUnitPrice: moneyValue(draft.defectUnitPrice), defectSalePrice: moneyValue(draft.defectSalePrice), defects: [createDefectEntry(draft, productsToSave[index].id, supplier, receiptId, createdAt)].filter(Boolean), measurementType: draft.measurementType || "count", measurementUnit: draft.measurementUnit || "dona", extraMeasurement: isMeterUnit(draft.measurementUnit) ? tx("Uzunligi (metr)") : draft.extraMeasurement || "", extraMeasurementValue: Number(draft.extraMeasurementValue) || 0, packaging: draft.packaging || "", cost: Number(draft.cost) };
+      return { id: productsToSave[index].id, name: productsToSave[index].name, description: draft.description.trim(), supplierId: supplier.id, supplierName: supplier.name, quantity: Math.max(0, Number(draft.receivedQuantity) || 0), defectiveQuantity: defectQuantityOf(draft), defectStatus: defectQuantityOf(draft) > 0 ? "Brak" : "", defectReason: draft.defectReason || "", defectUnitPrice: moneyValue(draft.defectUnitPrice), defectSalePrice: moneyValue(draft.defectSalePrice), defects: [createDefectEntry(draft, productsToSave[index].id, supplier, receiptId, createdAt)].filter(Boolean), measurementType: draft.measurementType || "count", measurementUnit: draft.measurementUnit || "dona", extraMeasurement: isMeterUnit(draft.measurementUnit) ? tx("Uzunligi (metr)") : draft.extraMeasurement || "", extraMeasurementValue: Number(draft.extraMeasurementValue) || 0, packaging: draft.packaging || "", cost: Number(draft.cost), ...costCurrencyFields(draft) };
     });
     const totalAmount = receiptLines.reduce((sum, item) => sum + savedLineAmount(item), 0);
     const supplierOrderAmount = receiptLines.filter((line) => line.supplierId !== null).reduce((sum, line) => sum + savedLineAmount(line), 0);
@@ -501,12 +569,14 @@ export default function Suppliers({ onNavigate, section = "suppliers" }) {
     const groups = receiptSupplierGroups.map((group) => {
       const lines = pendingProducts.filter((item) => item.supplierGroupKey === group.key);
       if (group.key === activeReceiptSupplierKey && form.productName.trim()) lines.push({ ...pickProduct(form), supplierGroupKey: group.key, supplierId: form.existingSupplierId || group.key });
-      return { ...group, lines };
+      // Telefon ixtiyoriy: faqat niqob (+998 __) qolgan bo'lsa bo'sh deb olinadi.
+      const phoneDigits = String(group.phone || "").replace(/\D/g, "");
+      return { ...group, phone: phoneDigits.length > 3 ? group.phone : "", lines };
     }).filter((group) => group.lines.length);
     if (!groups.length) return setErr("Kamida bitta ta'minotchi va tovar kiriting");
     for (const group of groups) {
       if (!group.name.trim()) return setErr("Har bir ta'minotchi nomini kiriting");
-      if (group.phone.replace(/\D/g, "").length !== 12) return setErr(`${group.name}: telefon raqamini to'liq kiriting`);
+      if (group.phone && group.phone.replace(/\D/g, "").length !== 12) return setErr(`${group.name}: telefon raqamini to'liq kiriting`);
     }
     const supplierKeys = groups.map((group) => group.existingSupplierId
       ? `saved:${group.existingSupplierId}`
@@ -544,9 +614,9 @@ export default function Suppliers({ onNavigate, section = "suppliers" }) {
       const defect = createDefectEntry(item, id, { id: group.supplierId, name: group.supplierName }, receiptId, createdAt);
       const sellableStock = Math.max(0, receivedQuantity - defectiveQuantity);
       return {
-        id, name: item.productName.trim(), description: item.description.trim(), brand: item.brand.trim(),
+        id, name: item.productName.trim(), shortName: item.shortName?.trim() || existingProduct?.shortName || "", description: item.description.trim(), brand: item.brand.trim(),
         sku: item.sku.trim() || `SKU-${Date.now().toString().slice(-6)}-${index + 1}`, category: item.category.trim() || "Boshqa",
-        price: Number(item.price) || 0, cost: Number(item.cost), stock: receivedQuantity, defectiveStock: defectiveQuantity, defects: defect ? [defect] : [], measurementType: item.measurementType || "count",
+        price: Number(item.price) || 0, cost: Number(item.cost), ...costCurrencyFields(item), stock: receivedQuantity, defectiveStock: defectiveQuantity, defects: defect ? [defect] : [], measurementType: item.measurementType || "count",
         status: sellableStock === 0 ? "out" : sellableStock < 10 ? "low" : "active", supplierId: group.supplierId, supplierName: group.supplierName,
         packaging: item.packaging, measurementUnit: item.measurementUnit || "dona", extraMeasurement: isMeterUnit(item.measurementUnit) ? tx("Uzunligi (metr)") : item.extraMeasurement, extraMeasurementValue: Number(item.extraMeasurementValue) || 0,
         unitsPerPackage: Number(item.unitsPerPackage) || 0, liters: Number(item.liters) || 0, weight: Number(item.weight) || 0, volume: Number(item.volume) || 0,
@@ -566,7 +636,7 @@ export default function Suppliers({ onNavigate, section = "suppliers" }) {
         id: `${receiptId}-${group.supplierId}`, receiptId, supplierId: group.supplierId, supplierName: group.supplierName, supplierAddress: group.supplierAddress,
         items: items.reduce((sum, item) => sum + item.stock, 0), productCount: items.length, productNames: items.map((item) => item.name), productIds: items.map((item) => item.id),
         defectiveItems: items.reduce((sum, item) => sum + Number(item.defectiveStock || 0), 0),
-        productDetails: items.map((item) => ({ id: item.id, name: item.name, description: item.description, quantity: item.stock, defectiveQuantity: item.defectiveStock || 0, defects: item.defects || [], measurementType: item.measurementType, measurementUnit: item.measurementUnit, packaging: item.packaging, cost: item.cost })),
+        productDetails: items.map((item) => ({ id: item.id, name: item.name, description: item.description, quantity: item.stock, defectiveQuantity: item.defectiveStock || 0, defects: item.defects || [], measurementType: item.measurementType, measurementUnit: item.measurementUnit, packaging: item.packaging, cost: item.cost, costCurrency: item.costCurrency, costUsd: item.costUsd, usdRate: item.usdRate })),
         amount, remaining, payment: remaining === 0 ? "Naqd" : paid ? "Qisman" : "Qarz", status: remaining === 0 ? "paid" : paid ? "partial" : "debt",
         paymentHistory: paid > 0 ? [{ id: `PAY-INITIAL-${Date.now()}-${group.supplierId}`, amount: paid, method: "Naqd", date: createdAt, kind: "initial" }] : [],
         received: true, date: createdAt, farmName: shipmentInfoSkipped ? "" : shipmentInfo.farmName.trim(), tripNumber: shipmentInfoSkipped ? "" : shipmentInfo.tripNumber.trim(),
@@ -591,7 +661,7 @@ export default function Suppliers({ onNavigate, section = "suppliers" }) {
       supplierAddresses: orders.map((order) => ({ supplierId: order.supplierId, supplierName: order.supplierName, address: order.supplierAddress })),
       orderId: orders.length === 1 ? orders[0].id : undefined, orderIds: orders.map((order) => order.id), items: productsForReceipt.reduce((sum, item) => sum + item.stock, 0),
       defectiveItems: productsForReceipt.reduce((sum, item) => sum + item.defectiveStock, 0), productCount: productsForReceipt.length,
-      products: productsForReceipt.map((item) => ({ id: item.id, name: item.name, description: item.description, quantity: item.stock, defectiveQuantity: item.defectiveStock || 0, defects: item.defects || [], measurementType: item.measurementType, measurementUnit: item.measurementUnit, packaging: item.packaging, cost: item.cost, supplierId: item.supplierId, supplierName: item.supplierName })),
+      products: productsForReceipt.map((item) => ({ id: item.id, name: item.name, description: item.description, quantity: item.stock, defectiveQuantity: item.defectiveStock || 0, defects: item.defects || [], measurementType: item.measurementType, measurementUnit: item.measurementUnit, packaging: item.packaging, cost: item.cost, costCurrency: item.costCurrency, costUsd: item.costUsd, usdRate: item.usdRate, supplierId: item.supplierId, supplierName: item.supplierName })),
       amount: totalAmount, remaining: debtTotal, date: createdAt, farmName: shipmentInfoSkipped ? "" : shipmentInfo.farmName.trim(), tripNumber: shipmentInfoSkipped ? "" : shipmentInfo.tripNumber.trim(),
     };
     try {
@@ -605,7 +675,7 @@ export default function Suppliers({ onNavigate, section = "suppliers" }) {
           const stock = Number(current.stock || 0) + Number(line.stock || 0);
           const defectiveStock = Number(current.defectiveStock || 0) + Number(line.defectiveStock || 0);
           const sellable = Math.max(0, stock - defectiveStock);
-          return { ...current, stock, defectiveStock, defects: [...(Array.isArray(current.defects) ? current.defects : []), ...(line.defects || [])], cost: Number(line.cost) || current.cost, price: Number(line.price) || current.price, description: line.description || current.description || "", category: current.category || line.category, status: sellable === 0 ? "out" : sellable < 10 ? "low" : "active" };
+          return { ...current, stock, defectiveStock, defects: [...(Array.isArray(current.defects) ? current.defects : []), ...(line.defects || [])], cost: Number(line.cost) || current.cost, ...(line.costCurrency ? { costCurrency: line.costCurrency, costUsd: line.costUsd, usdRate: line.usdRate } : {}), price: Number(line.price) || current.price, description: line.description || current.description || "", category: current.category || line.category, status: sellable === 0 ? "out" : sellable < 10 ? "low" : "active" };
         }, product);
       });
       const newProducts = productsForReceipt.filter((line) => !currentList.some((product) => String(product.id) === String(line.id)));
@@ -628,7 +698,7 @@ export default function Suppliers({ onNavigate, section = "suppliers" }) {
   };
 
   const filtered = suppliers.filter((s) =>
-    s.name.toLowerCase().includes(search.toLowerCase()) &&
+    smartMatch(search, s.name, s.phone, s.address) &&
     matchesDateRange(s.lastOrder || s.createdAt, dateFrom, dateTo)
   );
 
@@ -925,7 +995,7 @@ export default function Suppliers({ onNavigate, section = "suppliers" }) {
                         "var(--text-secondary)",
                     }}
                   >
-                    {s.phone}
+                    {visiblePhone(s.phone) || "—"}
                   </td>
 
                   {/* Mahsulotlar */}
@@ -980,7 +1050,7 @@ export default function Suppliers({ onNavigate, section = "suppliers" }) {
                         "var(--text-faint)",
                     }}
                   >
-                    {tx(s.lastOrder)}
+                    {formatOrderDate(s.lastOrder || s.createdAt)}
                   </td>
 
                   {/* Holat */}
@@ -1079,6 +1149,8 @@ export default function Suppliers({ onNavigate, section = "suppliers" }) {
         contentOnly
         open={open}
         onClose={() => setOpen(false)}
+        onClearClose={clearNewSupplierDraft}
+        hasData={Boolean(form.name || form.phone || form.address || form.productName || pendingProducts.length || receiptSupplierGroups.length)}
         title={tx("Yangi ta'minotchi qo'shish")}
         subtitle={tx("Yetkazib beruvchi ma'lumotlari")}
         icon={Truck}
@@ -1088,17 +1160,16 @@ export default function Suppliers({ onNavigate, section = "suppliers" }) {
           {receiptSupplierGroups.map((group) => {
             const groupProducts = pendingProducts.filter((item) => item.supplierGroupKey === group.key);
             return <section key={group.key} style={{ display: "grid", gap: 14 }}>
-                <Field label={tx("Ta'minotchi nomi *")}><input className="input-base" value={form.name} required onChange={(event) => updateNewSupplierName(event.target.value)} placeholder={tx("Global Import MChJ")} /></Field>
-                <Field label={tx("Telefon raqami")} hint={tx("Faqat raqam kiritiladi")}><PhoneInput required value={form.phone} onChange={(value) => updateNewSupplierForm({ ...form, phone: value })} /></Field>
-                <div className={suppliers.length ? "supplier-identity-fields has-saved-suppliers" : "supplier-identity-fields"}>
-                  <Field label={tx("Manzil")}><input className="input-base" value={form.address || ""} onChange={(event) => updateNewSupplierForm({ ...form, address: capitalizeStart(event.target.value) })} placeholder={tx("Ta'minotchi manzili (ixtiyoriy)")} /></Field>
-                  {suppliers.length > 0 && <Field label={tx("Saqlangan ta'minotchi")}><select className="input-base" value={form.existingSupplierId} onChange={(event) => selectSavedSupplier(event.target.value)}><option value="">{tx("Yangi ta'minotchi")}</option>{suppliers.map((supplier) => <option key={supplier.id} value={String(supplier.id)}>{supplier.name}{supplier.phone ? ` · ${supplier.phone}` : ""}</option>)}</select></Field>}
+                <div className="supplier-identity-fields has-saved-suppliers" style={{ alignItems: "start" }}>
+                  <Field label={tx("Ta'minotchi nomi *")} hint={form.existingSupplierId ? tx("Saqlangan ta'minotchi tanlandi — tovarlar uning nomiga yoziladi") : suppliers.length ? tx("Yozishni boshlang: oldin tovar olingan ta'minotchilar chiqadi") : undefined}><SupplierSearchInput suppliers={suppliers} text={form.name} selectedId={form.existingSupplierId} onTextChange={updateNewSupplierName} onSelect={(supplier) => selectSavedSupplier(supplier.id)} placeholder={tx("Global Import MChJ")} required /></Field>
+                  <Field label={tx("Telefon raqami")} hint={tx("Faqat raqam kiritiladi")}><PhoneInput value={form.phone} onChange={(value) => updateNewSupplierForm({ ...form, phone: value })} /></Field>
                 </div>
+                <Field label={tx("Manzil")}><input className="input-base" value={form.address || ""} onChange={(event) => updateNewSupplierForm({ ...form, address: capitalizeStart(event.target.value) })} placeholder={tx("Ta'minotchi manzili (ixtiyoriy)")} /></Field>
                 {selectedSavedSupplier && <div className="supplier-form-help" style={{ padding: "10px 12px", borderRadius: 10, background: "var(--brand-light)", border: "1px solid var(--brand-border)" }}><strong style={{ display: "block", color: "var(--text-primary)", marginBottom: 4 }}>{tx("Saqlangan ta'minotchi ma'lumotlari")}</strong><span>{tx("Telefon")}: {selectedSavedSupplier.phone || "—"}</span>{selectedSavedSupplier.address && <span> · {tx("Manzil")}: {selectedSavedSupplier.address}</span>}<span> · {tx("Oldingi xaridlar")}: {moneyText(selectedSavedSupplier.purchases || 0)}</span></div>}
                 <div style={{ borderTop: "1px solid var(--border-subtle)", paddingTop: 14 }}>
                   <div style={{ fontSize: 14, fontWeight: 700, color: "var(--text-primary)", marginBottom: 4 }}>{tx("Qabul qilingan tovarlar")}</div>
-                  {groupProducts.length > 0 && <div style={{ display: "grid", gap: 7, margin: "10px 0 14px" }}>{groupProducts.map((item, index) => <div key={item.key} style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "center", padding: "9px 10px", borderRadius: 9, background: "var(--surface-2)", fontSize: 12 }}><span><b style={{ color: "var(--text-primary)" }}>{index + 1}. {item.productName}</b><span style={{ color: "var(--text-secondary)" }}> · {item.receivedQuantity} {tx(unitLabel(item))} · {moneyText(draftLineAmount(item))}</span>{defectQuantityOf(item) > 0 && <small style={{ display: "block", color: "var(--danger)", marginTop: 3 }}>{tx("Brak")}: {defectQuantityOf(item)} {tx(unitLabel(item))} · {tx(item.defectStatus)} · {moneyText(defectTotalOf(item))}</small>}</span><button type="button" onClick={() => setPendingProducts((items) => items.filter((product) => product.key !== item.key))} style={{ border: 0, background: "transparent", color: "var(--danger)", fontWeight: 700, cursor: "pointer" }}>{tx("O'chirish")}</button></div>)}</div>}
-                  <ReceiptProductFields value={form} onChange={updateNewSupplierForm} suggestions={newSupplierProductSuggestions} onChooseProduct={chooseNewSupplierProduct} />
+                  <PendingReceiptList items={groupProducts} style={{ margin: "8px 0 12px" }} onRemove={(item) => setPendingProducts((items) => items.filter((product) => product.key !== item.key))} />
+                  <ReceiptProductFields simple value={form} onChange={updateNewSupplierForm} suggestions={newSupplierProductSuggestions} onChooseProduct={chooseNewSupplierProduct} />
                   <button type="button" className="btn-ghost" onClick={addPendingProduct} style={{ marginTop: 14, width: "100%", justifyContent: "center", border: "1px dashed var(--brand)", color: "var(--brand)" }}><Plus size={16} />{tx("Boshqa tovar qo'shish")}</button>
                 </div>
             </section>;
@@ -1157,13 +1228,13 @@ export default function Suppliers({ onNavigate, section = "suppliers" }) {
               const amount = items.reduce((sum, item) => sum + draftLineAmount(item), 0);
               const defects = items.reduce((sum, item) => sum + defectQuantityOf(item), 0);
               return <section key={group.key}>
-                <div><span><b>{group.name || tx("Ta'minotchi")}</b><small>{group.phone}{group.address ? ` · ${group.address}` : ""}</small></span><strong>{moneyText(amount)}</strong></div>
+                <div><span><b>{group.name || tx("Ta'minotchi")}</b><small>{visiblePhone(group.phone)}{group.address ? ` · ${group.address}` : ""}</small></span><strong>{moneyText(amount)}</strong></div>
                 {items.map((item, index) => <div key={`${group.key}-${item.existingId || item.sku || item.productName}-${index}`}>
                   <span>
                     <b>{capitalizeStart(item.productName)}</b>
                     <small>{[["ID", item.sku], ["Brend", item.brand], ["Kategoriya", item.category], ["Izoh", item.description]].filter(([, value]) => value).map(([label, value]) => tx(label) + ": " + value).join(" · ")}</small>
                     <small>{tx("Qabul qilingan miqdor")}: {Number(item.receivedQuantity) || 0} {tx(unitLabel(item))}</small>
-                    <small>{tx("Yaroqli")}: {Math.max(0, Number(item.receivedQuantity) - defectQuantityOf(item))} {tx(unitLabel(item))} × {moneyText(moneyValue(item.cost))} = {moneyText(draftLineAmount(item) - defectTotalOf(item))}</small>
+                    <small>{tx("Yaroqli")}: {Math.max(0, Number(item.receivedQuantity) - defectQuantityOf(item))} {tx(unitLabel(item))} × {moneyText(moneyValue(item.cost))}{costUsdNote(item) ? ` (${costUsdNote(item)})` : ""} = {moneyText(draftLineAmount(item) - defectTotalOf(item))}</small>
                     {defectQuantityOf(item) > 0 && <>
                       <small>{tx("Brak")}: {defectQuantityOf(item)} {tx(unitLabel(item))} × {moneyText(moneyValue(item.defectUnitPrice))} = {moneyText(defectTotalOf(item))}</small>
                       {item.defectReason && <small>{tx("Brak sababi")}: {item.defectReason}</small>}
@@ -1171,7 +1242,7 @@ export default function Suppliers({ onNavigate, section = "suppliers" }) {
                   </span>
                   <strong>{moneyText(draftLineAmount(item))}</strong>
                 </div>)}
-                <small>{tx("Brak miqdori")}: {defects} {tx("birlik")}</small>
+                {defects > 0 && <small>{tx("Brak miqdori")}: {defects} {tx(commonUnit(items.filter((item) => defectQuantityOf(item) > 0)))}</small>}
               </section>;
             })}
           </div>
@@ -1194,6 +1265,8 @@ export default function Suppliers({ onNavigate, section = "suppliers" }) {
         contentOnly
         open={productOpen}
         onClose={() => { setProductOpen(false); setProductErr(""); }}
+        onClearClose={clearProductReceiptDraft}
+        hasData={Boolean(productQueue.length || productForm.productName || productForm.supplierId)}
         title={tx("Yukdagi mahsulotlarni qabul qilish")}
         subtitle={tx("Bir yukni bir nechta ta'minotchidan qabul qiling")}
         icon={Package}
@@ -1205,31 +1278,30 @@ export default function Suppliers({ onNavigate, section = "suppliers" }) {
           </div>
 
           <Field label={tx("Ta'minotchi *")}>
-            <select className="input-base" value={productForm.supplierId} onChange={(event) => {
-              if (event.target.value === String(productForm.supplierId)) { setProductErr(""); return; }
+            <SupplierSearchInput
+              suppliers={suppliers}
+              extraOptions={[{ id: "street", name: "Ko'chadan / ta'minotchisiz" }]}
+              selectedId={productForm.supplierId}
+              placeholder={tx("Ta'minotchi nomini yozing yoki tanlang")}
+              required
+              onSelect={(option) => {
+                const nextId = String(option.id);
+              if (nextId === String(productForm.supplierId)) { setProductErr(""); return; }
               const currentLineHasInput = Object.entries(emptyProduct).some(([key, emptyValue]) => !["measurementType", "measurementUnit"].includes(key) && productForm[key] !== emptyValue);
               if (currentLineHasInput) {
                 setProductErr("Ta'minotchini almashtirishdan oldin joriy mahsulotni qabul ro'yxatiga qo'shing yoki maydonlarni tozalang.");
                 return;
               }
-              setProductForm({ ...emptyProduct, supplierId: event.target.value });
+              setProductForm({ ...emptyProduct, supplierId: nextId });
               setProductErr("");
-            }} required>
-              <option value="">{tx("Ta'minotchini tanlang")}</option>
-              <option value="street">{tx("Ko'chadan / ta'minotchisiz")}</option>
-              {suppliers.map((supplier) => <option key={supplier.id} value={supplier.id}>{supplier.name}</option>)}
-            </select>
+              }}
+            />
           </Field>
           {!suppliers.length && <p className="supplier-form-help">{tx("Ta'minotchi yo'q bo'lsa, Ko'chadan variantini tanlang.")}</p>}
 
-          {productQueue.length > 0 && (
-            <div style={{ padding: 12, borderRadius: 12, background: "var(--brand-light)", border: "1px solid var(--border)" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", gap: 12, marginBottom: 8, fontSize: 12, fontWeight: 700, color: "var(--brand)" }}><span>{tx("Qo'shilgan mahsulotlar")}</span><span>{productQueue.length} {tx("xil")} · {tx("Jami")}: {productQueue.reduce((sum, item) => sum + Number(item.receivedQuantity || 0), 0)} {tx("dona")} · {tx("Brak")}: {productQueue.reduce((sum, item) => sum + defectQuantityOf(item), 0)} {tx("dona")}</span></div>
-                <div style={{ display: "grid", gap: 6 }}>{productQueue.map((item, index) => <div key={item.key} style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "7px 9px", borderRadius: 8, background: "var(--surface)", fontSize: 12 }}><span>{index + 1}. <b>{item.productName}</b> · {item.receivedQuantity} {tx(unitLabel(item))} · {item.supplierId === "street" ? tx("Ko'chadan") : suppliers.find((supplier) => String(supplier.id) === String(item.supplierId))?.name}{defectQuantityOf(item) > 0 && <small style={{ display: "block", color: "var(--danger)", marginTop: 3 }}>{tx("Brak")}: {defectQuantityOf(item)} {tx(unitLabel(item))} · {tx(item.defectStatus)} · {tx("Brak summasi")}: {moneyText(defectTotalOf(item))}</small>}</span><button type="button" onClick={() => setProductQueue((items) => items.filter((product) => product.key !== item.key))} style={{ border: 0, background: "transparent", color: "var(--danger)", cursor: "pointer" }}>{tx("O'chirish")}</button></div>)}</div>
-            </div>
-          )}
+          <PendingReceiptList items={productQueue} onRemove={(item) => setProductQueue((items) => items.filter((product) => product.key !== item.key))} />
 
-          <ReceiptProductFields value={productForm} onChange={updateProductForm} suggestions={productSuggestions} catalog={knownProducts} onChooseProduct={(product) => { chooseProduct(product); setProductErr(""); }} disabled={!productForm.supplierId} />
+          <ReceiptProductFields simple value={productForm} onChange={updateProductForm} suggestions={productSuggestions} catalog={knownProducts} onChooseProduct={(product) => { chooseProduct(product); setProductErr(""); }} disabled={!productForm.supplierId} />
 
           <button type="button" className="btn-ghost" disabled={!productForm.supplierId} onClick={queueProduct} style={{ width: "100%", justifyContent: "center", border: "1px dashed var(--brand)", color: "var(--brand)" }}><Plus size={16} />{tx("Yana mahsulot qo'shish")}</button>
 
@@ -1252,7 +1324,7 @@ export default function Suppliers({ onNavigate, section = "suppliers" }) {
           <div className="supplier-receipt-heading"><strong>{[...new Set(receiptDrafts.map((draft) => draft.supplierId === "street" ? tx("Ko'chadan") : suppliers.find((item) => String(item.id) === String(draft.supplierId))?.name).filter(Boolean))].join(", ")}</strong><time dateTime={receiptConfirmation || undefined}>{receiptConfirmation && new Date(receiptConfirmation).toLocaleString("uz-UZ", { timeZone: "Asia/Tashkent", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" })}</time></div>
           {!shipmentInfoSkipped && [shipmentInfo.farmName, shipmentInfo.tripNumber].some((value) => value.trim()) && <p className="supplier-receipt-question">{[shipmentInfo.farmName && `${tx("Ferma / ta'minotchi")}: ${shipmentInfo.farmName}`, shipmentInfo.tripNumber && `${tx("Reys")}: ${shipmentInfo.tripNumber}`].filter(Boolean).join(" · ")}</p>}
           <div className="supplier-receipt-items">{receiptDrafts.map((item, index) => <div key={index}><span><b>{capitalizeStart(item.productName)}</b><small>{item.supplierId === "street" ? tx("Ko'chadan") : suppliers.find((supplier) => String(supplier.id) === String(item.supplierId))?.name} · {Number(item.receivedQuantity)} {tx(unitLabel(item))}{defectQuantityOf(item) > 0 ? ` · ${tx("Brak")}: ${defectQuantityOf(item)} ${tx(unitLabel(item))} · ${tx(item.defectStatus)} · ${tx("Brak summasi")}: ${moneyText(defectTotalOf(item))}` : ""}</small></span><strong>{moneyText(draftLineAmount(item))}</strong></div>)}</div>
-          <dl className="supplier-receipt-totals"><div><dt>{tx("Mahsulotlar")}</dt><dd>{receiptDrafts.length} {tx("xil")} · {receiptDrafts.reduce((sum, item) => sum + Number(item.receivedQuantity || 0), 0)} {tx("birlik")}</dd></div><div><dt>{tx("Brak miqdori")}</dt><dd>{receiptDefectQuantity} {tx("birlik")}</dd></div><div><dt>{tx("Brak summasi")}</dt><dd>{moneyText(receiptDefectTotal)}</dd></div><div><dt>{tx("Jami summa")}</dt><dd>{moneyText(receiptTotal)}</dd></div><div className="receipt-cash"><dt>{tx("Naqd to'lov")}</dt><dd>{moneyText(receiptCash)}</dd></div><div className="receipt-debt"><dt>{tx("Qarzga yoziladi")}</dt><dd>{moneyText(receiptDebt)}</dd></div></dl>
+          <dl className="supplier-receipt-totals"><div><dt>{tx("Mahsulotlar")}</dt><dd>{receiptDrafts.length} {tx("xil")} · {receiptDrafts.reduce((sum, item) => sum + Number(item.receivedQuantity || 0), 0)} {tx(commonUnit(receiptDrafts))}</dd></div><div><dt>{tx("Brak miqdori")}</dt><dd>{receiptDefectQuantity} {tx("birlik")}</dd></div><div><dt>{tx("Brak summasi")}</dt><dd>{moneyText(receiptDefectTotal)}</dd></div><div><dt>{tx("Jami summa")}</dt><dd>{moneyText(receiptTotal)}</dd></div><div className="receipt-cash"><dt>{tx("Naqd to'lov")}</dt><dd>{moneyText(receiptCash)}</dd></div><div className="receipt-debt"><dt>{tx("Qarzga yoziladi")}</dt><dd>{moneyText(receiptDebt)}</dd></div></dl>
           <p className="supplier-receipt-question">{tx("Ushbu yukdagi mahsulotlarni ko'rsatilgan naqd to'lov va qarz bilan qabul qilishni tasdiqlaysizmi?")}</p>
           <div className="supplier-receipt-buttons"><button className="btn-ghost" onClick={() => setReceiptConfirmation(false)}>{tx("Bekor qilish")}</button><button className="btn-primary" onClick={addProductToSupplier}>{tx("Ha, qabul qilish")}</button></div>
         </div>

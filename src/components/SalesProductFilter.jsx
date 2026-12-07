@@ -1,3 +1,4 @@
+import { smartMatch, smartSearchScore } from "../data/smartSearch";
 import { useId, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { translateText as tx } from "../locales/translateText";
@@ -12,9 +13,9 @@ export default function SalesProductFilter({ products, value, onChange, placehol
   const optionsId = useId();
   const query = normalizeProductText(value.query);
   const categories = [...new Map(products.filter((p) => p.category).map((p) => [normalizeProductText(p.category), p.category])).values()]
-    .filter((category) => normalizeProductText(category).startsWith(query)).sort(alphabetical);
-  const matches = products.filter((p) => (!value.category || normalizeProductText(p.category) === normalizeProductText(value.category)) && normalizeProductText(p.name).startsWith(query))
-    .sort((a, b) => alphabetical(a.name, b.name));
+    .filter((category) => smartMatch(query, category)).sort((a, b) => (query ? smartSearchScore(query, [b]) - smartSearchScore(query, [a]) : 0) || alphabetical(a, b));
+  const matches = products.filter((p) => (!value.category || normalizeProductText(p.category) === normalizeProductText(value.category)) && smartMatch(query, p.name, p.shortName, p.sku))
+    .sort((a, b) => (query ? smartSearchScore(query, [b.name, b.sku]) - smartSearchScore(query, [a.name, a.sku]) : 0) || alphabetical(a.name, b.name));
   const reset = () => onChange({ category: "", product: null, query: "" });
   const keyboard = (event) => {
     if (event.key === "Escape") { root.current.querySelector("input").focus(); setOpen(false); return; }

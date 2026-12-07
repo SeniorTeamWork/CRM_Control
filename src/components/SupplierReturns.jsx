@@ -1,3 +1,4 @@
+import { smartMatch } from "../data/smartSearch";
 import { useEffect, useRef, useState } from 'react';
 import Modal, { Field } from './Modal';
 import { Printer, RotateCcw, Search } from 'lucide-react';
@@ -189,10 +190,9 @@ export default function SupplierReturnsLedger({ records, showDashboard = false, 
  const normalizedQuery=query.trim().toLocaleLowerCase('uz-UZ');
  const filteredRecords=records.filter(record=>{
   const category=String(record.productCategory||record.categoryName||record.category||'');
-  const searchText=[record.id,record.orderId,record.supplierName,record.productName,record.reason,category].join(' ').toLocaleLowerCase('uz-UZ');
   const day=returnDayKey(record.returnedAt);
   const filterMatches=!productFilter||(productFilter.startsWith('category:')?category===productFilter.slice(9):String(record.productName||'')===productFilter);
-  return (!normalizedQuery||searchText.includes(normalizedQuery)) && filterMatches && (!dateFrom||(day&&day>=dateFrom)) && (!dateTo||(day&&day<=dateTo));
+  return (!normalizedQuery||smartMatch(query,record.id,record.orderId,record.supplierName,record.productName,record.reason,category)) && filterMatches && (!dateFrom||(day&&day>=dateFrom)) && (!dateTo||(day&&day<=dateTo));
  });
  const stats=[
   {label:'Ta’minotchilarning bizga qarzi',value:money(records.reduce((sum,record)=>sum+returnReceivable(record),0)),color:'var(--danger)'},

@@ -1,3 +1,4 @@
+import { smartFilter } from "../data/smartSearch";
 import { translateText as tx } from "../locales/translateText";
 import { useLanguage as useUILanguage } from "../context/LanguageContext";
 import './Topbar.css';
@@ -20,6 +21,14 @@ import {
   PackageX,
   UserRound,
   Trash2,
+  Truck,
+  Wallet,
+  HandCoins,
+  BarChart3,
+  UserCog,
+  ClipboardList,
+  Settings as SettingsIcon,
+  Receipt,
 } from "lucide-react";
 import { useTheme } from "../context/ThemeContext";
 import { useLanguage, languages } from "../context/LanguageContext";
@@ -29,7 +38,7 @@ import { getCentralBankRateMeta, getCurrencyRateMode, getCurrencySettings, refre
 
 import { formatCurrency } from "../data/currency";
 import { getProducts } from "../supabase/bolimlar/mahsulotlar";
-import { getCustomers } from "../supabase/bolimlar/mijozlar";
+import { ADDITIONAL_CUSTOMERS_KEY, getCustomers } from "../supabase/bolimlar/mijozlar";
 import Modal from "./Modal";
 import { buildNavItems } from "./Sidebar";
 import { canAccess } from "../data/accessStore";
@@ -215,24 +224,18 @@ export default function Topbar({ onNavigate, onSelectSaleSection, onOpen, user, 
     try { return getProducts(); } catch { return []; }
   })();
   const savedCustomers = (() => {
-    try { return getCustomers(); } catch { return []; }
+    // Asosiy va qo'shimcha sotuv mijozlari birga qidiriladi.
+    const list = (key) => { try { const value = getCustomers(key); return Array.isArray(value) ? value : []; } catch { return []; } };
+    return [...list(), ...list(ADDITIONAL_CUSTOMERS_KEY).map((c) => ({ ...c, id: `additional-${c.id}` }))];
   })();
   const filteredProducts =
     q.length > 1
-      ? savedProducts
-          .filter(
-            (p) =>
-              p.name.toLowerCase().includes(q) ||
-              p.sku.toLowerCase().includes(q),
-          )
+      ? smartFilter(savedProducts, query, (p) => [p.name, p.shortName, p.sku, p.id, p.brand, p.category])
           .slice(0, 3)
       : [];
   const filteredCustomers =
     q.length > 1
-      ? savedCustomers
-          .filter(
-            (c) => c.name.toLowerCase().includes(q) || c.phone.includes(query),
-          )
+      ? smartFilter(savedCustomers, query, (c) => [c.name, c.phone])
           .slice(0, 3)
       : [];
   const showEmpty =
@@ -281,33 +284,24 @@ export default function Topbar({ onNavigate, onSelectSaleSection, onOpen, user, 
     setNewSectionPage("");
     setAddSectionOpen(false);
   };
+  // Eng ko'p kerak bo'ladigan bo'limlar; foydalanuvchiga ruxsat berilmaganlari ko'rinmaydi.
   const quickActions = [
-    {
-      icon: ShoppingCart,
-      label: t("topbar.newSale", "Yangi sotuv"),
-      page: "sales-new",
-    },
-    {
-      icon: Package,
-      label: t("topbar.addProduct", "Mahsulot qo'shish"),
-      page: "products-all",
-    },
-    {
-      icon: Users,
-      label: t("topbar.addCustomer", "Mijoz qo'shish"),
-      page: "customers-all",
-    },
-    {
-      icon: Building2,
-      label: t("topbar.stockIn", "Omborga kirim"),
-      page: "inventory",
-    },
-    {
-      icon: Zap,
-      label: t("topbar.dashboard", "Dashboard"),
-      page: "dashboard",
-    },
-  ];
+    { icon: ShoppingCart, label: t("topbar.newSale", "Yangi sotuv"), page: "sales-new" },
+    { icon: Receipt, label: "Barcha sotuvlar", page: "sales-all" },
+    { icon: Package, label: t("topbar.addProduct", "Mahsulot qo'shish"), page: "products-all" },
+    { icon: Users, label: t("topbar.addCustomer", "Mijoz qo'shish"), page: "customers-all" },
+    { icon: Truck, label: "Ta'minotchilar", page: "suppliers" },
+    { icon: ClipboardList, label: "Band qilinganlar", page: "orders" },
+    { icon: RotateCcw, label: "Qaytmalar", page: "sales-returns" },
+    { icon: PackageX, label: "Brak mahsulotlar", page: "defective-products" },
+    { icon: Wallet, label: "Moliya — Daromad", page: "finance-revenue" },
+    { icon: HandCoins, label: "Qarzdorlik", page: "finance-debt" },
+    { icon: Building2, label: "Biz qarzdor", page: "finance-payables" },
+    { icon: BarChart3, label: "Hisobotlar", page: "reports" },
+    { icon: UserCog, label: "Xodimlar", page: "employees" },
+    { icon: SettingsIcon, label: "Sozlamalar", page: "settings" },
+    { icon: Zap, label: t("topbar.dashboard", "Bosh sahifa"), page: "dashboard" },
+  ].filter((action) => canAccess(user, action.page));
 
   return (
     <>
@@ -604,12 +598,13 @@ export default function Topbar({ onNavigate, onSelectSaleSection, onOpen, user, 
               >{tx("Esc")}</kbd>
             </div>
 
-            <div className="max-h-80 overflow-y-auto p-2">
+            <div className="max-h-[26rem] overflow-y-auto p-2">
               {!query && (
                 <div className="px-3 py-2">
                   <p className="text-xs font-semibold mb-2" style={{ color: "var(--text-faint)" }}>
                     {tx(t("topbar.quickActions", "TEZKOR AMALLAR"))}
                   </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-2">
                   {quickActions.map((a) => (
                     <button
                       key={a.page}
@@ -627,6 +622,7 @@ export default function Topbar({ onNavigate, onSelectSaleSection, onOpen, user, 
                       {tx(a.label)}
                     </button>
                   ))}
+                  </div>
                 </div>
               )}
 

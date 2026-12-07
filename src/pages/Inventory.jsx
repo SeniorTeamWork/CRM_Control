@@ -1,3 +1,4 @@
+import { smartMatch } from "../data/smartSearch";
 import { translateText as tx } from "../locales/translateText";
 import { useLanguage as useUILanguage } from "../context/LanguageContext";
 import "./Inventory.css";
@@ -34,7 +35,7 @@ export default function Inventory() {
 
   const totalValue = products.reduce((s, p) => s + p.cost * p.stock, 0);
   const filtered = products.filter((p) =>
-    p.name.toLowerCase().includes(search.toLowerCase()),
+    smartMatch(search, p.name, p.shortName, p.sku, p.category),
   );
 
   const openModal = (type, product) => {

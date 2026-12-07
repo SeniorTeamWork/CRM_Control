@@ -1,3 +1,4 @@
+import { smartMatch } from "../data/smartSearch";
 import { translateText as tx } from "../locales/translateText";
 import { formatCurrency } from "../data/currency";
 import { useLanguage as useUILanguage } from "../context/LanguageContext";
@@ -197,13 +198,7 @@ export default function Employees({ onNavigate }) {
   };
 
   const filtered = employees.filter(
-    (e) =>
-      e.name
-        .toLowerCase()
-        .includes(search.toLowerCase()) ||
-      e.role
-        .toLowerCase()
-        .includes(search.toLowerCase())
+    (e) => smartMatch(search, e.name, e.role, e.phone)
   );
   const employeeMetrics = (employee) => employeeSalesStats[String(employee.id)] || { sales: 0, revenue: 0 };
   const totalSalesCount = employees.reduce((sum, employee) => sum + employeeMetrics(employee).sales, 0);

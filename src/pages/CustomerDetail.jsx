@@ -1,5 +1,6 @@
+import { smartMatch } from "../data/smartSearch";
 import { formatCardNumber, resolveReceivingCard } from "../data/directorCards";
-import { overpaidFor, returnKeyFor, returnedQuantityFor } from './customerDetailHelpers';
+import { returnKeyFor, returnedQuantityFor } from './customerDetailHelpers';
 import { SaleProductList, uniqueSaleProductCount } from './CustomerSaleProducts';
 import { DebtPaymentModal } from './CustomerDebtPaymentModal';
 import { CustomerGeneralPayModal, CustomerHistoryTab, buildCustomerHistory } from './CustomerHistory';
@@ -45,8 +46,20 @@ import { uzbekRegions } from "../data/regions";
 
 import { formatCurrency, moneyInputValue, toBaseMoney } from "../data/currency";
 import { getProducts, saveProducts } from "../supabase/bolimlar/mahsulotlar";
-import { getCustomers, saveCustomers } from "../supabase/bolimlar/mijozlar";
+import { ADDITIONAL_CUSTOMERS_KEY, getCustomers, saveCustomers } from "../supabase/bolimlar/mijozlar";
 import { ADDITIONAL_SALES_KEY, SALES_KEY, getReturns, getSales, saveReturns, saveSales } from "../supabase/bolimlar/sotuvlar";
+// Qo'shimcha sotuv mijozlari ro'yxatda "additional-<id>" ko'rinishida ochiladi.
+const additionalCustomerById = (customerId) => {
+  const raw = String(customerId ?? "");
+  if (!raw.startsWith("additional-")) return null;
+  try {
+    const list = getCustomers(ADDITIONAL_CUSTOMERS_KEY);
+    const found = Array.isArray(list) ? list.find((c) => String(c.id) === raw.slice(11)) : null;
+    return found ? { ...found, id: raw } : null;
+  } catch {
+    return null;
+  }
+};
 export default function CustomerDetail({ customerId, saleCustomer, onBack, onNavigate }) {
   useUILanguage();
   const modalRoot = document.getElementById("main-modal-root");
@@ -62,7 +75,7 @@ export default function CustomerDetail({ customerId, saleCustomer, onBack, onNav
     c.name?.trim().toLowerCase() === saleCustomer?.name?.trim().toLowerCase();
   const originalCustomer = saleCustomer
     ? savedCustomers.find(matchesSale) || saleCustomer
-    : savedCustomers.find((c) => String(c.id) === String(customerId)) || { name: "Mijoz", phone: "", region: "", purchases: 0, spent: 0, debt: 0 };
+    : savedCustomers.find((c) => String(c.id) === String(customerId)) || additionalCustomerById(customerId) || { name: "Mijoz", phone: "", region: "", purchases: 0, spent: 0, debt: 0 };
 
   const { success, error } = useToast();
 
@@ -104,7 +117,7 @@ export default function CustomerDetail({ customerId, saleCustomer, onBack, onNav
     sale.customer.trim().toLowerCase() === customer.name.trim().toLowerCase()
   );
   const profileSales = (liveCustomerSales.length > 0 ? liveCustomerSales : (saleCustomer?.sales || []))
-    .map((sale) => ({ ...withDebtBalance(sale, paymentRecords), overpaidAmount: overpaidFor(sale) })).map((sale) => {
+    .map((sale) => withDebtBalance(sale, paymentRecords)).map((sale) => {
         const saleReturnedAmount = customerReturns
           .filter((record) => String(record.saleId) === String(sale.id))
           .reduce((sum, record) => sum + Number(record.amount || 0), 0);
@@ -148,7 +161,6 @@ export default function CustomerDetail({ customerId, saleCustomer, onBack, onNav
     }, 0)
     : Number(sale.products || 0)), 0);
   const customerSpentAfterReturns = profileSales.reduce((sum, sale) => sum + Number(sale.amount || 0), 0);
-  const totalOverpaid = profileSales.reduce((sum, sale) => sum + sale.overpaidAmount, 0);
   const debtSales = profileSales.filter((sale) => Number(sale.debtBalance || 0) > 0);
   const activeDebtSale = debtSales.find((sale) => sale.id === debtDetailSaleId);
   const activeDebtReturns = activeDebtSale ? customerReturns.filter((record) => String(record.saleId) === String(activeDebtSale.id)) : [];
@@ -229,7 +241,7 @@ export default function CustomerDetail({ customerId, saleCustomer, onBack, onNav
     const remainingQuantity = Math.max(0, quantity - returned);
     if (!remainingQuantity) return;
     let originalSale = sale;
-    try { originalSale = getSales().find((entry) => String(entry.id) === String(sale.id)) || sale; } catch { /* Use the visible sale if it is not in the saved list. */ }
+    try { originalSale = getSales(sale.sourceSalesKey === ADDITIONAL_SALES_KEY ? ADDITIONAL_SALES_KEY : SALES_KEY).find((entry) => String(entry.id) === String(sale.id)) || sale; } catch { /* Use the visible sale if it is not in the saved list. */ }
     const soldLines = Array.isArray(originalSale.items) && originalSale.items.length ? originalSale.items : sale.items || [];
     const grossItemsTotal = soldLines.reduce((sum, line) => sum + Number(line.price || 0) * Number(line.qty ?? line.quantity ?? 0), 0);
     const originalAmount = Number(originalSale.amount ?? originalSale.total ?? sale.amount ?? grossItemsTotal);
@@ -557,12 +569,15 @@ export default function CustomerDetail({ customerId, saleCustomer, onBack, onNav
   const deleteCustomer = () => {
     if (debtAmount > 0) return; // Qarzi to'lanmaguncha mijozni o'chirib bo'lmaydi.
     try {
-      const saved = getCustomers(undefined, null);
+      const additionalId = String(customer.id ?? "").startsWith("additional-") ? String(customer.id).slice(11) : null;
+      const listKey = additionalId !== null ? ADDITIONAL_CUSTOMERS_KEY : undefined;
+      const saved = getCustomers(listKey, null);
       const list = Array.isArray(saved) ? saved : [];
-      const sameCustomer = (item) => customer.id != null && item.id != null
-        ? String(item.id) === String(customer.id)
+      const targetId = additionalId ?? customer.id;
+      const sameCustomer = (item) => targetId != null && item.id != null
+        ? String(item.id) === String(targetId)
         : item.name?.trim().toLowerCase() === customer.name.trim().toLowerCase();
-      saveCustomers(list.filter((item) => !sameCustomer(item)));
+      saveCustomers(list.filter((item) => !sameCustomer(item)), listKey);
     } catch {
       error("Mijoz o'chirilmadi", "Qayta urinib ko'ring.");
       return;
@@ -864,7 +879,7 @@ export default function CustomerDetail({ customerId, saleCustomer, onBack, onNav
             {[
               {
                 icon: ShoppingBag,
-                label: "Jami xaridlar",
+                label: "Xarid qilingan tovar",
                 value: `${totalPurchased} ta`,
                 color: "var(--brand)",
                 bg: "var(--brand-light)",
@@ -896,17 +911,10 @@ export default function CustomerDetail({ customerId, saleCustomer, onBack, onNav
                 icon: CheckCircle,
                 label: "To'langan",
                 // Shu paytgacha mijoz bizga to'lagan jami summa (xarid paytida + qarz to'lovlari).
-                value: formatCurrency(profileSales.reduce((sum, sale) => sum + Number(sale.paidAmount || 0), 0) + totalOverpaid),
+                value: formatCurrency(profileSales.reduce((sum, sale) => sum + Number(sale.paidAmount || 0), 0)),
                 color: "var(--success)",
                 bg: "var(--success-light)",
               },
-              ...(totalOverpaid > 0 ? [{
-                icon: DollarSign,
-                label: "Ortiqcha to'lov",
-                value: `+${formatCurrency(totalOverpaid)}`,
-                color: "var(--success)",
-                bg: "var(--success-light)",
-              }] : []),
             ].map((s) => (
               <div
                 key={s.label}
@@ -1101,9 +1109,7 @@ export default function CustomerDetail({ customerId, saleCustomer, onBack, onNav
                                 "var(--text-primary)",
                             }}
                           >
-                            {formatCurrency(s.amount)}
-                            {s.overpaidAmount > 0 && <small style={{ display: "block", color: "var(--success)" }}>{tx("Ortiqcha to'lov")}: +{formatCurrency(s.overpaidAmount)}</small>}
-                          </td>
+                            {formatCurrency(s.amount)}</td>
 
                           <td
                             className="px-5 py-3.5 text-sm font-semibold"
@@ -1711,8 +1717,7 @@ export default function CustomerDetail({ customerId, saleCustomer, onBack, onNav
               .filter((sale) => {
                 const query = returnSalesSearch.trim().toLowerCase();
                 if (!query) return true;
-                return [sale.displayId, sale.id, dateLabel(sale.createdAt || sale.date)]
-                  .some((value) => String(value || "").toLowerCase().includes(query));
+                return smartMatch(query, sale.displayId, sale.id, dateLabel(sale.createdAt || sale.date), (sale.items || []).map((item) => item.name));
               })
               .map((sale) => {
                 const itemQuantity = Array.isArray(sale.items)
@@ -1743,8 +1748,7 @@ export default function CustomerDetail({ customerId, saleCustomer, onBack, onNav
                 );
               })}
             {profileSales.length > 0 && returnSalesSearch.trim() && !profileSales.some((sale) =>
-              [sale.displayId, sale.id, dateLabel(sale.createdAt || sale.date)]
-                .some((value) => String(value || "").toLowerCase().includes(returnSalesSearch.trim().toLowerCase()))
+              smartMatch(returnSalesSearch, sale.displayId, sale.id, dateLabel(sale.createdAt || sale.date), (sale.items || []).map((item) => item.name))
             ) && <p className="customer-return-sales-empty">{tx("Mos sotuv topilmadi")}</p>}
             {profileSales.length === 0 && <p className="customer-return-sales-empty">{tx("Xaridlar topilmadi")}</p>}
           </div>
@@ -1799,9 +1803,8 @@ export default function CustomerDetail({ customerId, saleCustomer, onBack, onNav
                     ["Umumiy xarid summasi", formatCurrency(Number(sale.amount || 0) + returnedAmount)],
                     ["Qaytarilgan summa", `− ${formatCurrency(returnedAmount)}`],
                     ["Qaytarilgan miqdor", `${returnedQuantity.toLocaleString("uz-UZ")} ${tx("dona")}`],
-                    ["Jami to‘langan", formatCurrency(paidAmount + sale.overpaidAmount)],
+                    ["Jami to‘langan", formatCurrency(paidAmount)],
                     ["Qolgan qarz", formatCurrency(Number(sale.debtBalance || 0))],
-                    ...(sale.overpaidAmount > 0 ? [["Ortiqcha to'lov", `+${formatCurrency(sale.overpaidAmount)}`]] : []),
                   ].map(([label, value], index) => <div className={index === 2 ? "is-returned" : index === 5 && Number(sale.debtBalance || 0) > 0 ? "is-debt" : ""} key={label}><small>{tx(label)}</small><b>{value}</b></div>)}
                 </div>
               </div>

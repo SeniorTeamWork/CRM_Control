@@ -1,3 +1,5 @@
+import { costUsdNote } from "./supplierReceiptFields";
+import { smartMatch } from "../data/smartSearch";
 // Ta'minotchi profili: "To'lovlar tarixi" va "Umumiy tarix" bo'limlari.
 // Barcha harakatlar (tovar olish, qaytarish, har qanday to'lov) bitta ro'yxatga yig'iladi;
 // istalgan qatorni bosganda o'sha amalning to'liq tafsiloti ochiladi.
@@ -106,7 +108,7 @@ export function SupplierHistoryTab({ mode, events, openOrder, downloadPaymentRec
     else if (filter === "payment") { if (event.group !== "payment") return false; }
     else if (filter !== "all" && event.kind !== filter) return false;
     const terms = query.trim().toLocaleLowerCase("uz-UZ");
-    return !terms || [tx(event.title), event.subtitle, event.order?.id, event.record?.productName].some((value) => String(value || "").toLocaleLowerCase("uz-UZ").includes(terms));
+    return !terms || smartMatch(terms, tx(event.title), event.subtitle, event.order?.id, event.record?.productName);
   });
   const paidOut = base.filter((event) => event.direction === "out").reduce((sum, event) => sum + event.amount, 0);
   const cameIn = base.filter((event) => event.kind === "refund").reduce((sum, event) => sum + event.amount, 0);
@@ -158,7 +160,7 @@ function HistoryDetailModal({ event, close, openOrder, downloadPaymentReceipt })
     const paidAtPurchase = (order?.paymentHistory || []).filter((item) => item.kind === "initial").reduce((sum, item) => sum + num(item.amount), 0);
     body = <>
       <Rows rows={[["Qabul ID", orderLabel(order?.id)], ["Sana", dateTime(order?.date)], ["Jami summa", money(order?.amount)], ["Qabulda to'langan", money(paidAtPurchase)], ["Qarzga yozilgan", money(Math.max(0, num(order?.amount) - paidAtPurchase))]]}/>
-      {lines.length > 0 && <section><h4 className="font-semibold text-sm mb-2">{tx("Olingan tovarlar")}</h4><div className="space-y-1">{lines.map((line, index) => <div key={`${line.id}-${index}`} className="flex justify-between gap-3 p-2 rounded-lg text-xs" style={{ background: "var(--surface-2)" }}><span style={{ overflowWrap: "anywhere" }}>{index + 1}. <b>{line.name}</b> · {num(line.quantity).toLocaleString("uz-UZ")} {tx(unitOf(line))} × {money(line.cost)}</span><b>{money(num(line.quantity) * num(line.cost))}</b></div>)}</div></section>}
+      {lines.length > 0 && <section><h4 className="font-semibold text-sm mb-2">{tx("Olingan tovarlar")}</h4><div className="space-y-1">{lines.map((line, index) => <div key={`${line.id}-${index}`} className="flex justify-between gap-3 p-2 rounded-lg text-xs" style={{ background: "var(--surface-2)" }}><span style={{ overflowWrap: "anywhere" }}>{index + 1}. <b>{line.name}</b> · {num(line.quantity).toLocaleString("uz-UZ")} {tx(unitOf(line))} × {money(line.cost)}{costUsdNote(line) ? ` (${costUsdNote(line)})` : ""}</span><b>{money(num(line.quantity) * num(line.cost))}</b></div>)}</div></section>}
       <OrderPayments order={order}/>
     </>;
   } else if (event.kind === "general-payment") {

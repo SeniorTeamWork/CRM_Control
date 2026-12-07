@@ -1,3 +1,4 @@
+import { smartMatch } from "../data/smartSearch";
 // "Qarzdagi tovar" — omborda yetmagan va qo'shnidan olib sotilgan tovarlar.
 // Sotuvda qoldiqdan ko'p sotilganda POS yetmagan miqdorni sotuvning "borrowedItems" ro'yxatiga yozadi.
 // Qo'shniga qarz faqat shu bo'lim ichida hisoblanadi: moliya, kassa va boshqa bo'limlarga ulanmaydi.
@@ -100,7 +101,7 @@ export default function Transfers() {
   const filtered = rows.filter((row) => {
     if (statusFilter !== "all" && statusOf(row) !== statusFilter) return false;
     if (!matchesDateRange(row.date || row.saleDate, dateFrom, dateTo)) return false;
-    return !query || [row.productName, row.sku, row.brand, row.category, row.customer, row.saleNumber, row.neighbor].some((value) => String(value || "").toLocaleLowerCase("uz-UZ").includes(query));
+    return !query || smartMatch(query, row.productName, row.sku, row.brand, row.category, row.customer, row.saleNumber, row.neighbor);
   });
 
   const now = new Date();

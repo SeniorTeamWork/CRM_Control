@@ -4,7 +4,12 @@ import { translateText as tx } from "../locales/translateText";
 import { useLanguage as useUILanguage } from "../context/LanguageContext";
 import './Settings.css';
 import { useEffect, useState } from "react";
-import { User, Palette, Lock, Sun, Moon, Eye, EyeOff } from "lucide-react";
+import { User, Palette, Lock, Sun, Moon, Eye, EyeOff, DatabaseBackup } from "lucide-react";
+import BackupSettings from "../components/BackupSettings";
+// FILIALLAR vaqtincha yashirilgan. Qayta yoqish uchun: quyidagi 2 qatorni, sections'dagi "branches" bo'limini
+// va contentMap'dagi branches qatorini izohdan chiqaring (kod src/pages/Branches.jsx da saqlangan).
+// import { Network } from "lucide-react";
+// import Branches from "./Branches";
 import { useTheme } from "../context/ThemeContext";
 import { useToast } from "../context/ToastContext";
 import { getDirector, updateDirectorCredentials } from "../data/accessStore";
@@ -29,6 +34,18 @@ const sections = [
     label: "Xavfsizlik",
     icon: Lock,
   },
+  {
+    key: "backup",
+    label: "Zaxira nusxa",
+    icon: DatabaseBackup,
+    directorOnly: true,
+  },
+  // {
+  //   key: "branches",
+  //   label: "Filiallar",
+  //   icon: Network,
+  //   directorOnly: true,
+  // },
 ];
 
 const capitalizeName = (value) => String(value || "").replace(/(^|[\s-])(\p{L})/gu, (_, separator, letter) => separator + letter.toLocaleUpperCase("uz-UZ"));
@@ -447,11 +464,14 @@ function SecurityContent({ user }) {
 export default function Settings({ user, onProfileSaved }) {
   useUILanguage();
   const [active, setActive] = useState("profile");
-  const section = sections.find((s) => s.key === active);
+  const visibleSections = sections.filter((s) => !s.directorOnly || user?.type === "director");
+  const section = visibleSections.find((s) => s.key === active) || visibleSections[0];
   const contentMap = {
     profile: <ProfileContent user={user} onProfileSaved={onProfileSaved} />,
     appearance: <AppearanceContent />,
     security: <SecurityContent user={user} />,
+    ...(user?.type === "director" ? { backup: <BackupSettings /> } : {}),
+    // ...(user?.type === "director" ? { branches: <Branches /> } : {}),
   };
 
   return (
@@ -482,7 +502,7 @@ export default function Settings({ user, onProfileSaved }) {
             boxShadow: "var(--shadow-sm)",
           }}
         >
-          {sections.map((s) => (
+          {visibleSections.map((s) => (
             <button
               key={s.key}
               onClick={() => setActive(s.key)}
@@ -526,7 +546,7 @@ export default function Settings({ user, onProfileSaved }) {
             {tx(section?.label)}
           </h2>
 
-          {contentMap[active] || (
+          {contentMap[section?.key] || (
             <div className="flex flex-col items-center justify-center py-16 text-center">
               <div
                 className="w-12 h-12 rounded-2xl flex items-center justify-center mb-3"

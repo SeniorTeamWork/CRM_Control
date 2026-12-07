@@ -18,5 +18,3 @@ build/
 
 # Supabase CLI vaqtinchalik fayllari
 supabase/.temp/
-
-.env.production

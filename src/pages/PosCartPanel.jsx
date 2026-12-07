@@ -38,6 +38,7 @@ export function CartPanelContent({
   addDeliveryAddress,
   deliveryDate,
   setDeliveryDate,
+  deliveryDateSelected = false,
   setDeliveryDateSelected,
   confirmDeliveryAddresses,
   moveItemToAddress,
@@ -63,6 +64,7 @@ export function CartPanelContent({
   onReserveOrder,
   hideSaveDraftButton = false,
   customerError,
+  customerFieldErrors = {},
   paymentOpen,
   paymentAmount,
   previouslyPaidAmount = 0,
@@ -227,7 +229,7 @@ export function CartPanelContent({
                       <span className="pos-cart-item-title">{item.name}</span>
                       {item.isDefectSale && <span className="pos-cart-defect-badge">{tx("Brak")}</span>}
                     </div>
-                    {item.isDefectSale && (item.defectStatus || item.defectReason) && <small style={{ display: "block", marginTop: 2, color: "var(--danger)" }}>{[item.defectStatus && tx(item.defectStatus), item.defectReason && tx(item.defectReason)].filter(Boolean).join(" · ")}</small>}
+                    {item.isDefectSale && (item.defectStatus || item.defectReason) && <small style={{ display: "block", marginTop: 2, color: "var(--danger)" }}>{[item.defectStatus && item.defectStatus !== "Brak" && tx(item.defectStatus), item.defectReason && tx(item.defectReason)].filter(Boolean).join(" · ")}</small>}
                     <div className="pos-cart-item-qty-label">{tx(item.qty)}{tx(" dona")}</div>
                     {addresses.length > 1 && (
                       <select
@@ -376,6 +378,7 @@ export function CartPanelContent({
           setDebtDueDate={setDebtDueDate}
           deliveryDate={deliveryDate}
           setDeliveryDate={setDeliveryDate}
+          deliveryDateSelected={deliveryDateSelected}
           setDeliveryDateSelected={setDeliveryDateSelected}
           error={paymentError}
           setError={setPaymentError}
@@ -389,7 +392,7 @@ export function CartPanelContent({
       <section className="pos-cart-section pos-order-panel" aria-label={tx("Buyurtma ma'lumotlari")}>
       <div className="cart-header">
         <FiShoppingCart size={20} className="cart-icon" />
-        <h2>{tx(reservationMode ? "Buyurtma tarkibi" : "Savatcha")}</h2>
+        <h2>{tx(reservationMode ? "Buyurtma tarkibi" : "Buyurtma")}</h2>
         <span className="cart-count">({tx(cartProductCount)})</span>
         <button
           type="button"
@@ -410,7 +413,7 @@ export function CartPanelContent({
 
         <div className="customer-input-wrapper">
           <div className="pos-cart-field-title">{tx("Mijoz ma'lumotlari")}</div>
-          <div className="customer-input-box">
+          <div className={`customer-input-box${customerFieldErrors.name ? " is-invalid" : ""}`}>
             <FiUser
               size={15}
               className="customer-input-icon"
@@ -428,11 +431,13 @@ export function CartPanelContent({
               style={{ outline: "none" }}
               autoComplete="off"
               role="combobox"
+              aria-invalid={customerFieldErrors.name || undefined}
               aria-autocomplete="list"
               aria-controls="pos-customer-suggestions"
               aria-expanded={customerSuggestions.length > 0}
             />
           </div>
+          {customerFieldErrors.name && <span className="customer-field-error">{tx("Mijoz ismini kiritish shart")}</span>}
           {customerSuggestions.length > 0 && (
             <div id="pos-customer-suggestions" className="customer-suggestions" role="listbox" aria-label={tx("Mijozlar")}>
               {customerSuggestions.map((customer) => (
@@ -444,7 +449,7 @@ export function CartPanelContent({
             </div>
           )}
 
-          <div className="customer-input-box">
+          <div className={`customer-input-box${customerFieldErrors.phone ? " is-invalid" : ""}`}>
             <FiPhone
               size={15}
               className="customer-input-icon"
@@ -453,9 +458,11 @@ export function CartPanelContent({
             <span className="phone-prefix">+998</span>
 
             <input
+              id="pos-customer-phone"
               type="text"
               inputMode="numeric"
-              placeholder={tx("97 575 46 06")}
+              aria-invalid={customerFieldErrors.phone || undefined}
+              placeholder="90 123 45 67"
               value={customerPhone.replace(/(\d{2})(\d{3})(\d{2})(\d{2})/, "$1 $2 $3 $4")}
               onChange={handlePhoneChange}
               className="customer-input phone-input"
@@ -463,6 +470,7 @@ export function CartPanelContent({
             />
           </div>
 
+          {customerFieldErrors.phone && <span className="customer-field-error">{tx("Telefon raqamini to'liq kiritish shart (9 ta raqam)")}</span>}
           {customerError && (
             <span className="customer-error-text">
               {tx(customerError)}

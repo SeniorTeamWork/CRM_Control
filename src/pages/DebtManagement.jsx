@@ -1,3 +1,4 @@
+import { smartMatch } from "../data/smartSearch";
 import { translateText as tx } from "../locales/translateText";
 import { useLanguage as useUILanguage } from "../context/LanguageContext";
 import './DebtManagement.css';
@@ -373,8 +374,7 @@ export default function DebtManagement({ onNavigate }) {
     const remaining = d.debt - (paid[d.id] || 0);
     if (remaining <= 0) return false;
     const matchSearch =
-      d.name.toLowerCase().includes(search.toLowerCase()) ||
-      d.phone.includes(search);
+      smartMatch(search, d.name, d.phone);
     const matchFilter =
       filter === "all" ? true : filter === "overdue" ? d.overdue : !d.overdue;
     return matchSearch && matchFilter && matchesDateRange(d.lastPurchase, dateFrom, dateTo);

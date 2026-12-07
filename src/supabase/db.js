@@ -76,6 +76,12 @@ const state = {
   refreshing: false,
   writeSeq: 0, // har bir saqlashda oshadi: yangilash paytida saqlangan bo'lsa, eski javob qo'llanmaydi
   refreshSeq: 0,
+  // Supabase'ga yozish faolligi (navbatdagi amal bajarildi / o'zgarishlar tayyorlanmoqda) — har safar oshadi.
+  // Yangilash Supabase'dan o'qiyotgan paytda yozuv ketgan bo'lsa, o'qilgan javob eskirgan bo'lishi mumkin:
+  // masalan sotuvdan keyingi qoldiq 0 hali yetib bormagan, eski qoldiq (3) o'qilgan — u qo'llanmaydi.
+  opSeq: 0,
+  refreshOpSeq: 0,
+  flushing: false,
   log: [],
   hydrateCancelled: false,
   dryRun: [],
@@ -229,19 +235,27 @@ function noteWrite(key, oldRaw, newRaw) {
 
 async function flushPending() {
   const entries = [...state.pending];
+  if (!entries.length) return;
+  state.flushing = true;
+  state.opSeq += 1;
   state.pending.clear();
   const batch = [];
-  for (const [key, value] of entries) {
-    const prev = state.snapshots.get(key);
-    const next = parse(value);
-    state.snapshots.set(key, next);
-    try {
-      batch.push(...await buildOps(key, prev, next, dokonOf()));
-    } catch (error) {
-      note("error", `${key} uchun o'zgarishlar tayyorlanmadi`, error?.message);
+  try {
+    for (const [key, value] of entries) {
+      const prev = state.snapshots.get(key);
+      const next = parse(value);
+      state.snapshots.set(key, next);
+      try {
+        batch.push(...await buildOps(key, prev, next, dokonOf()));
+      } catch (error) {
+        note("error", `${key} uchun o'zgarishlar tayyorlanmadi`, error?.message);
+      }
     }
+    enqueue(sortBatch(batch));
+  } finally {
+    state.flushing = false;
+    state.opSeq += 1;
   }
-  enqueue(sortBatch(batch));
   const dirty = readJson(DIRTY_KEY, {});
   entries.forEach(([key]) => { if (!state.pending.has(key)) delete dirty[key]; });
   rawSet(DIRTY_KEY, JSON.stringify(dirty));
@@ -536,7 +550,9 @@ async function processQueue() {
         if (error?.transient) { scheduleRetry(); break; }
         if (error?.code === "42501" && op.table) setBlocked(op.table, true);
         note("error", `${op.kind} ${op.table || ""} ${op.ilova || op.id || ""} yuborilmadi`, error?.message);
+        reportSyncError(op, error);
       }
+      state.opSeq += 1;
       state.queue.shift();
       saveQueue();
       state.retryDelay = 0;
@@ -544,6 +560,15 @@ async function processQueue() {
   } finally {
     state.running = false;
   }
+}
+
+// Supabase yozuvni rad etsa (trigger/ruxsat/cheklov xatosi) — foydalanuvchi bilsin: aks holda
+// ma'lumot ekranda saqlangandek ko'rinadi, keyin bazadagi eski holat qaytib keladi.
+function reportSyncError(op, error) {
+  if (typeof window === "undefined") return;
+  try {
+    window.dispatchEvent(new CustomEvent("crm-sync-error", { detail: { table: op?.table || "", kind: op?.kind || "", message: error?.message || "" } }));
+  } catch { /* yo'q */ }
 }
 
 async function call(builder) {
@@ -781,7 +806,7 @@ function hasLocalChanges(key) {
 //  remoteValue — Supabase'dagi holat, value — xotiraga yoziladigan holat (birinchi ulanishda mahalliy bilan birlashgan).
 function applyRemote(key, remoteValue, value, { refresh = false } = {}) {
   if (state.hydrateCancelled) return;
-  if (refresh && (hasLocalChanges(key) || state.writeSeq !== state.refreshSeq)) return;
+  if (refresh && (hasLocalChanges(key) || state.flushing || state.writeSeq !== state.refreshSeq || state.opSeq !== state.refreshOpSeq)) return;
   const text = JSON.stringify(value);
   const changed = state.memory.get(key) !== text;
   state.memory.set(key, text);
@@ -963,9 +988,10 @@ async function hydrate() {
 /* ---------------- Boshqa kassir/kompyuterdagi o'zgarishlar ---------------- */
 
 export async function refreshFromSupabase() {
-  if (state.mode !== "supabase" || state.refreshing || state.queue.length || state.pending.size) return;
+  if (state.mode !== "supabase" || state.refreshing || state.flushing || state.queue.length || state.pending.size) return;
   state.refreshing = true;
   state.refreshSeq = state.writeSeq;
+  state.refreshOpSeq = state.opSeq;
   try {
     const dokonlar = await call(markaz.from("dokonlar").select("*"));
     applyPresence(dokonlar, { refresh: true });
@@ -977,7 +1003,7 @@ export async function refreshFromSupabase() {
   } finally {
     state.refreshing = false;
     // Yangilash paytida saqlangan bo'lsa, javob tashlab yuborilgan: biroz keyin qayta yangilanadi.
-    if (state.writeSeq !== state.refreshSeq) scheduleRefresh(2000);
+    if (state.writeSeq !== state.refreshSeq || state.opSeq !== state.refreshOpSeq) scheduleRefresh(2000);
   }
 }
 

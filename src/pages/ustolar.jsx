@@ -1,3 +1,4 @@
+import { smartMatch } from "../data/smartSearch";
 import "./ustolarProfile.css";
 import { styles } from './ustolarStyles';
 import { translateText as tx } from "../locales/translateText";
@@ -183,9 +184,7 @@ export default function Ustolar({ profileUsta, setProfileUsta }) {
     const searchText = search.toLowerCase();
 
     const matchesSearch =
-      u.name.toLowerCase().includes(searchText) ||
-      u.specialty.toLowerCase().includes(searchText) ||
-      u.phone.includes(search);
+      smartMatch(searchText, u.name, u.specialty, u.phone);
 
     const matchesStatus =
       filterStatus === "all" ||

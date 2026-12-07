@@ -4,6 +4,7 @@ import { CheckCircle, RotateCcw } from "lucide-react";
 import { useProducts } from "../supabase/bolimlar/mahsulotlar";
 import { formatCurrency } from "../data/currency";
 import { uniqueProductCount } from "../data/productCounts";
+import { saleOverpaidAmount } from "../data/debtPayments";
 import { returnKeyFor, returnedQuantityFor } from './customerDetailHelpers';
 
 const isDefectiveLine = (item) => Boolean(
@@ -165,6 +166,7 @@ export function SaleProductList({ sale, returnRecords = [], onReturn = () => {} 
           })}
         </div>
       )}
+      {saleOverpaidAmount(sale) > 0 && <div className="customer-sale-product-total customer-sale-overpaid"><span>{tx("Ortiqcha to'lov")}</span><b style={{ color: "var(--success)" }}>+ {formatCurrency(saleOverpaidAmount(sale))}</b></div>}
       {missing > 0 && <span>{tx(missing)}{tx(" ta mahsulot nomi kiritilmagan")}</span>}
     </div>
   );

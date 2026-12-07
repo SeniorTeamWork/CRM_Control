@@ -28,7 +28,7 @@ import {
 } from "recharts";
 import { readFinanceOperations } from "../data/financeStore";
 import { readOrders } from "../data/ordersStore";
-import { readDebtPayments, readPosSales, withDebtBalance } from "../data/debtPayments";
+import { readDebtPayments, readPosSales, saleOverpaidAmount, withDebtBalance } from "../data/debtPayments";
 import { formatCurrency } from "../data/currency";
 import { getData, useDataVersion } from "../supabase/db";
 
@@ -134,7 +134,8 @@ export default function Reports() {
       if (!grouped[day]) grouped[day] = { date: day, revenue: 0, profit: 0, expenses: 0 };
       grouped[day][key] += Number(amount || 0);
     };
-    sales.forEach((sale) => add(sale.createdAt || sale.date, "revenue", Number(sale.amount || 0)));
+    // Ortiqcha olingan pul ham daromad sifatida hisoblanadi.
+    sales.forEach((sale) => add(sale.createdAt || sale.date, "revenue", Number(sale.amount || 0) + saleOverpaidAmount(sale)));
     returns.forEach((item) => add(item.date || item.createdAt, "revenue", -Number(item.amount || 0)));
     readOrders().filter((order) => order.status === "reserved" && Number(order.advancePayment || 0) > 0)
       .forEach((order) => add(order.advancePaymentDate || order.updatedAt || order.createdAt, "revenue", order.advancePayment));

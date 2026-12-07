@@ -1,6 +1,7 @@
 import { nextDocumentNumber } from "../data/documentNumbers";
 import SalesProductFilter from "../components/SalesProductFilter";
 import { normalizeProductText, saleMatchesProduct } from "../data/salesProductFilter";
+import { smartSearchScore } from "../data/smartSearch";
 import "./Sales.css";
 import { resolveReceivingCard } from "../data/directorCards";
 import ReceivingCardSelect from "../components/ReceivingCardSelect";
@@ -114,13 +115,15 @@ const readPosCustomerSuggestions = (activeCustomerKey, activeSalesKey, query, se
     if (!name) return;
     const phone = phoneDigits(record?.phone || record?.customerPhone || record?.mijoz_telefon || record?.telefon);
     const normalizedName = name.toLocaleLowerCase("uz-UZ");
-    if (!normalizedName.startsWith(normalizedQuery) && !(queryPhone && phone.startsWith(queryPhone))) return;
+    const score = Math.max(smartSearchScore(query, [name]), queryPhone.length >= 3 && phone.includes(queryPhone) ? 70 : 0);
+    if (!score) return;
     if (normalizedName === normalizedQuery && (!phone || phone === phoneDigits(selectedPhone))) return;
     const key = phone || normalizedName;
-    if (!unique.has(key)) unique.set(key, { name: capitalizeCustomerName(name), phone });
+    const existing = unique.get(key);
+    if (!existing || existing.score < score) unique.set(key, { name: capitalizeCustomerName(name), phone, score });
   });
   const matches = [...unique.values()];
-  return matches.sort((a, b) => a.name.localeCompare(b.name, "uz", { sensitivity: "base" })).slice(0, 8);
+  return matches.sort((a, b) => b.score - a.score || a.name.localeCompare(b.name, "uz", { sensitivity: "base" })).slice(0, 8).map(({ score, ...item }) => item);
 };
 export default function POS({ cartWindowOpen = false, onCartWindowChange, draftKey = POS_DRAFT_KEY, onDraftChange, onBusyChange, onSaveSaleDraft, onSaleComplete, saveDraftActionRef, hideSaveDraftButton = false, draftOpenedAt, sourceSaleDraftId = null, salesStorageKey = "crm_sales", customerStorageKey = "crm_customers", salesDocumentType = "sales", currentUser = null, orderMode = false, headingText, initialOrderDraft = null, reservationOrderId = null, onSaveOrder, saveOrderActionRef, onOrderSaveAvailabilityChange, onOrderSaleComplete, onSaleActionComplete, saleSection = "", saleSectionLabel = null, initialDefectItem = null, onDefectSaleStarted }) {
   useUILanguage();
@@ -292,6 +295,10 @@ export default function POS({ cartWindowOpen = false, onCartWindowChange, draftK
 
   const [customerError, setCustomerError] =
     useState("");
+  // "Band qilish" bosilganda to'ldirilmagan maydonlar qizil bo'ladi; maydon o'zgartirilsa belgi olinadi.
+  const [customerFieldErrors, setCustomerFieldErrors] = useState({ name: false, phone: false });
+  useEffect(() => { setCustomerFieldErrors((current) => (current.name ? { ...current, name: false } : current)); }, [customerName]);
+  useEffect(() => { setCustomerFieldErrors((current) => (current.phone ? { ...current, phone: false } : current)); }, [customerPhone]);
 
   const [deliveryAddress, setDeliveryAddress] = useState(() => draftData.deliveryAddress || "");
   const [addresses, setAddresses] = useState(() => {
@@ -412,8 +419,11 @@ export default function POS({ cartWindowOpen = false, onCartWindowChange, draftK
   ===================================================== */
 
   const saleProducts = isDefectSale ? productList.flatMap(defectSaleRows) : productList;
+  const searchScores = new Map();
   const filtered = saleProducts.filter((p) => {
-    const matchSearch = [p.id, p.sku, p.name, p.category].some((value) => normalizeProductText(value).startsWith(normalizeProductText(search)));
+    const score = smartSearchScore(search, [p.name, p.shortName, p.sku, p.id, p.category, p.brand]);
+    searchScores.set(p, score);
+    const matchSearch = score > 0;
 
     const matchSelect =
       !selectedProductSelect ||
@@ -421,7 +431,7 @@ export default function POS({ cartWindowOpen = false, onCartWindowChange, draftK
       selectedProductSelect;
 
     return matchSearch && matchSelect && saleMatchesProduct({ items: [p] }, productList, categoryFilter);
-  }).sort((a, b) => a.name.localeCompare(b.name, "uz", { sensitivity: "base", numeric: true }));
+  }).sort((a, b) => (String(search || "").trim() ? (searchScores.get(b) || 0) - (searchScores.get(a) || 0) : 0) || a.name.localeCompare(b.name, "uz", { sensitivity: "base", numeric: true }));
 
   /* Bazada bir xil mahsulot (nomi + SKU + brend bir xil) bir necha qator bo'lib qolgan bo'lsa,
      POS'da faqat bittasi ko'rinsin: qoldig'i bor qatorlar ko'rsatiladi, tugaganlari yashiriladi.
@@ -683,8 +693,18 @@ export default function POS({ cartWindowOpen = false, onCartWindowChange, draftK
   // "Band qilish": avval tekshiriladi va tasdiqlash oynasi chiqadi; haqiqiy saqlash confirmed === true bo'lganda bajariladi.
   const requestSaveOrder = (confirmed = false) => {
     if (!cart.length) { warning("Buyurtma bo‘sh", "Avval mahsulot tanlang."); return false; }
-    if (!customerName.trim()) { setCustomerError("Mijoz ismini kiriting."); return false; }
-    if (!/^\d{9}$/.test(phoneDigits(customerPhone))) { setCustomerError("Telefon raqamini 9 ta raqam bilan kiriting."); return false; }
+    const missingName = !customerName.trim();
+    const badPhone = !/^\d{9}$/.test(phoneDigits(customerPhone));
+    if (missingName || badPhone) {
+      setCustomerFieldErrors({ name: missingName, phone: badPhone });
+      setCustomerError("");
+      warning(
+        "Mijoz ma'lumotlari to'ldirilmagan",
+        missingName && badPhone ? "Band qilish uchun mijoz ismi va telefon raqamini kiriting." : missingName ? "Band qilish uchun mijoz ismini kiriting." : "Band qilish uchun telefon raqamini to'liq (9 ta raqam) kiriting.",
+      );
+      document.getElementById(missingName ? "pos-customer-name" : "pos-customer-phone")?.focus();
+      return false;
+    }
     let products = productList;
     try { const savedProducts = getProducts(null); if (Array.isArray(savedProducts)) products = savedProducts; } catch {}
     const reservations = readReservedQuantitiesByCondition(activeReservationOrderId);
@@ -960,10 +980,6 @@ export default function POS({ cartWindowOpen = false, onCartWindowChange, draftK
     subtotal - discountAmt
   );
 
-  const cartCount = cart.reduce(
-    (sum, c) => sum + c.qty,
-    0
-  );
   const canSaveOrder = Boolean(orderMode && cart.length && customerName.trim() && /^\d{9}$/.test(phoneDigits(customerPhone)));
   useEffect(() => { onOrderSaveAvailabilityChange?.(canSaveOrder); }, [canSaveOrder, onOrderSaveAvailabilityChange]);
 
@@ -1165,12 +1181,13 @@ export default function POS({ cartWindowOpen = false, onCartWindowChange, draftK
           : customersList[
             existingIndex
           ].phone,
+        // Xaridlar soni = sotuvlar soni (dona soni emas).
         purchases:
           Number(
             customersList[
               existingIndex
             ].purchases || 0
-          ) + cartCount,
+          ) + 1,
         spent:
           Number(
             customersList[
@@ -1198,7 +1215,7 @@ export default function POS({ cartWindowOpen = false, onCartWindowChange, draftK
           : "Ko'rsatilmagan",
         region: "Toshkent",
         status: remainingDebt > 0 ? "debtor" : "active",
-        purchases: cartCount,
+        purchases: 1,
         spent: saleTotal,
         debt: remainingDebt,
         lastPurchase:
@@ -1522,6 +1539,7 @@ export default function POS({ cartWindowOpen = false, onCartWindowChange, draftK
     onReserveOrder: requestSaveOrder,
 
     customerError,
+    customerFieldErrors,
     paymentOpen,
     paymentAmount,
     previouslyPaidAmount,
@@ -1534,6 +1552,7 @@ export default function POS({ cartWindowOpen = false, onCartWindowChange, draftK
     setDebtDueDate,
     deliveryDate,
     setDeliveryDate,
+    deliveryDateSelected,
     setDeliveryDateSelected,
     paymentError,
     setPaymentError,
@@ -2076,10 +2095,10 @@ export default function POS({ cartWindowOpen = false, onCartWindowChange, draftK
 
                       <div className="receipt-product-bottom">
 
-                        {item.isDefectSale && <span style={{ color: "var(--danger)" }}>{tx("Brak")}{item.defectStatus ? ` · ${tx(item.defectStatus)}` : ""}{item.defectReason ? ` · ${tx(item.defectReason)}` : ""}</span>}
+                        {item.isDefectSale && <span style={{ color: "var(--danger)" }}>{tx("Brak")}{item.defectStatus && item.defectStatus !== "Brak" ? ` · ${tx(item.defectStatus)}` : ""}{item.defectReason ? ` · ${tx(item.defectReason)}` : ""}</span>}
 
                         <span>
-                          {tx(item.qty)}{tx(" dona ?")}{" "}
+                          {Number(item.qty || 0).toLocaleString("uz-UZ")} {tx("dona")} ×{" "}
                           {formatCurrency(item.price)}</span>
 
                         <strong>

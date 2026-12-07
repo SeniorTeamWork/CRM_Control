@@ -36,6 +36,7 @@ import {
   ClipboardList,
   PackageX,
   CalendarClock,
+  BookOpen,
 } from "lucide-react";
 
 import { useLanguage } from "../context/LanguageContext";
@@ -112,6 +113,11 @@ export const buildNavItems = (t) => [
         id: "defective-products",
         label: t("sidebar.products.defective", "Brak mahsulotlar"),
         icon: PackageX,
+      },
+      {
+        id: "products-catalog",
+        label: t("sidebar.products.catalog", "Katalog"),
+        icon: BookOpen,
       },
       // {
       //   id: "inventory",
@@ -248,7 +254,7 @@ export default function Sidebar({
     };
   }, []);
 
-  const activeGroup = sidebarActive.startsWith("sales-") ? "sales-group" : sidebarActive === "products-all" || sidebarActive === "defective-products" ? "products-group" : sidebarActive === "suppliers" || sidebarActive === "suppliers-returns" ? "suppliers-group" : sidebarActive.startsWith("finance-") ? "finance-group" : null;
+  const activeGroup = sidebarActive.startsWith("sales-") ? "sales-group" : sidebarActive === "products-all" || sidebarActive === "defective-products" || sidebarActive === "products-catalog" ? "products-group" : sidebarActive === "suppliers" || sidebarActive === "suppliers-returns" ? "suppliers-group" : sidebarActive.startsWith("finance-") ? "finance-group" : null;
 
   useEffect(() => {
     if (activeGroup) setOpenGroups((groups) => groups.includes(activeGroup) ? groups : [...groups, activeGroup]);
@@ -300,8 +306,7 @@ export default function Sidebar({
       )}
 
       <aside
-        className={`crm-sidebar flex flex-col h-full transition-all duration-300 ease-in-out ${isMobile ? "mobile-sidebar-active" : ""
-          }`}
+        className={`crm-sidebar flex flex-col h-full transition-all duration-300 ease-in-out ${isMobile ? "mobile-sidebar-active" : ""}${!isMobile && collapsed ? " is-collapsed" : ""}`}
         style={{
           width: !isMobile && collapsed ? 64 : 248,
           background: "var(--sidebar-bg, #ffffff)",

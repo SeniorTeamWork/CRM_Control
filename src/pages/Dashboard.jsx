@@ -24,7 +24,7 @@ import {
   Area,
   AreaChart,
 } from "recharts";
-import { readDebtPayments, readPosSales, withDebtBalance } from "../data/debtPayments";
+import { readDebtPayments, readPosSales, saleOverpaidAmount, withDebtBalance } from "../data/debtPayments";
 import { readStockProducts, stockAlerts } from "../data/stockStore";
 import { formatCurrency } from "../data/currency";
 import { getData, useDataVersion } from "../supabase/db";
@@ -47,6 +47,9 @@ export default function Dashboard({
   const dashboardSuppliers = readBusinessList("crm_suppliers");
   const dashboardReturns = readBusinessList("crm_returns");
   const productCosts = new Map(readBusinessList("crm_products").map((product) => [String(product.id), Number(product.cost || 0)]));
+  // Brak tovar sotilganda foyda brakning o'z tan narxidan hisoblanadi.
+  const defectCosts = new Map(readBusinessList("crm_products").map((product) => [String(product.id), Number(product.defectUnitPrice || product.defects?.find((defect) => Number(defect?.unitPrice) > 0)?.unitPrice || product.cost || 0)]));
+  const itemCost = (item) => Number((item.isDefectSale || item.defectId ? defectCosts : productCosts).get(String(item.id)) || 0);
   const lowStockItems = stockAlerts(readStockProducts());
 
   const payments = readDebtPayments();
@@ -55,7 +58,7 @@ export default function Dashboard({
       .filter((item) => item.status === "approved" && String(item.saleId) === String(sale.id))
     const returnedAmount = returnedItems.reduce((sum, item) => sum + Number(item.amount || 0), 0);
     const soldCost = sale.items?.length
-      ? sale.items.reduce((sum, item) => sum + Number(item.qty || 0) * Number(productCosts.get(String(item.id)) || 0), 0)
+      ? sale.items.reduce((sum, item) => sum + Number(item.qty || 0) * itemCost(item), 0)
       : (sale.productIds || []).reduce((sum, productId) => sum + Number(productCosts.get(String(productId)) || 0), 0);
     const returnedCost = returnedItems.reduce((sum, item) => sum + Number(item.quantity || 1) * Number(item.unitCost ?? productCosts.get(String(item.productId)) ?? 0), 0);
     return {
@@ -68,14 +71,14 @@ export default function Dashboard({
     };
   });
   const allDashboardSales = liveSales;
-  const dashboardRecentSales = allDashboardSales.slice(0, 6);
+  const dashboardRecentSales = allDashboardSales.slice(0, 50);
   const today = new Date().toDateString();
   const isToday = (sale) => {
     const date = new Date(sale.createdAt || sale.date);
     return !Number.isNaN(date.getTime()) && date.toDateString() === today;
   };
   const todayReturns = dashboardReturns.filter((item) => item.status === "approved" && isToday({ date: item.date || item.createdAt }));
-  const todaySales = liveSales.filter(isToday).reduce((sum, sale) => sum + Number(sale.amount || 0), 0)
+  const todaySales = liveSales.filter(isToday).reduce((sum, sale) => sum + Number(sale.amount || 0) + saleOverpaidAmount(sale), 0)
     - todayReturns.reduce((sum, item) => sum + Number(item.amount || 0), 0);
   const todayReturnedCost = todayReturns.reduce((sum, item) => sum + Number(item.quantity || 0) * Number(item.unitCost ?? productCosts.get(String(item.productId)) ?? 0), 0);
   const todayCost = liveSales.filter(isToday).reduce((sum, sale) => sum + Number(sale.grossCost || 0), 0);
@@ -95,7 +98,7 @@ export default function Dashboard({
       items.set(String(item.id), current);
     });
     return items;
-  }, new Map()).values()).sort((a, b) => b.revenue - a.revenue).slice(0, 5);
+  }, new Map()).values()).sort((a, b) => b.revenue - a.revenue).slice(0, 20);
 
   const openRecentSale = (sale) => {
     const customerName = String(sale.customer || "Noma'lum mijoz").trim();
@@ -835,7 +838,8 @@ export default function Dashboard({
 
           </div>
 
-          <div className="space-y-4">
+          {/* Blok balandligi qotgan, ichidagi ro'yxat pastga skrol bo'ladi */}
+          <div className="space-y-4 dashboard-scroll-list" style={{ maxHeight: 300 }}>
 
             {topProducts.map(
               (p, i) => (
@@ -946,10 +950,10 @@ export default function Dashboard({
 
       <div className="dashboard-layout-grid grid grid-cols-3 gap-4">
 
-        {/* RECENT SALES */}
+        {/* RECENT SALES — o'ng ustun balandligigacha tushadi, sotuvlar ichida skrol bo'ladi */}
 
         <div
-          className="col-span-2 rounded-2xl overflow-hidden"
+          className="col-span-2 rounded-2xl overflow-hidden dashboard-recent-card"
           style={{
             background:
               "var(--surface)",
@@ -1007,7 +1011,7 @@ export default function Dashboard({
 
           </div>
 
-          <div className="dashboard-table-wrapper">
+          <div className="dashboard-table-wrapper dashboard-recent-scroll">
 
             <table className="w-full">
 
@@ -1255,7 +1259,7 @@ export default function Dashboard({
 
             </div>
 
-            <div className="p-4 space-y-3">
+            <div className="p-4 space-y-3 dashboard-scroll-list" style={{ maxHeight: 290 }}>
 
               {lowStockItems.length === 0 && (
                 <p className="text-sm" style={{ color: "var(--text-muted)" }}>{tx("Omborda kamaygan yoki tugagan mahsulot yo'q.")}</p>

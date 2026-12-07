@@ -6,7 +6,7 @@ import { fetchCentralBankUsdRate, getCentralBankRateMeta, getCurrencyRateMode, g
 
 // "Dollar kursi" oynasi faqat chaqirgan oyna uchun (masalan POS mahsulot oynasi):
 // tanlangan kurs onConfirm orqali qaytadi, asosiy (topbar) valyuta sozlamasi o'zgarmaydi.
-export default function LocalUsdRateDialog({ initialRate = 0, onConfirm, onClose }) {
+export default function LocalUsdRateDialog({ initialRate = 0, onConfirm, onClose, description = "Bu kurs faqat shu oyna va shu sotuv uchun ishlatiladi. Asosiy kurs o'zgarmaydi." }) {
   const [mode, setMode] = useState(() => getCurrencyRateMode());
   const [cbu, setCbu] = useState(() => {
     const meta = getCentralBankRateMeta();
@@ -50,7 +50,7 @@ export default function LocalUsdRateDialog({ initialRate = 0, onConfirm, onClose
         <div className="flex items-start justify-between gap-3 mb-4">
           <div>
             <h2 id="local-usd-rate-title" className="font-display font-bold text-lg">{tx("Dollar kursi")}</h2>
-            <p className="text-xs mt-1 text-muted-color">{tx("Bu kurs faqat shu oyna va shu sotuv uchun ishlatiladi. Asosiy kurs o'zgarmaydi.")}</p>
+            <p className="text-xs mt-1 text-muted-color">{tx(description)}</p>
           </div>
           <button type="button" onClick={onClose} aria-label={tx("Yopish")}><X size={18} /></button>
         </div>

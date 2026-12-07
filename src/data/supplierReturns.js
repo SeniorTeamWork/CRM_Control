@@ -7,7 +7,7 @@ export function orderReturnBalance(order, returns) {
  return Math.max(0, remaining - returns.reduce((s,r) => s + returnOffset(r, order.id), 0));
 }
 // Brak tan narxi: 0 yoki bo‘sh qiymatlarni o‘tkazib, birinchi musbat narxni olamiz.
-const defectCostOf = (line, product) => {
+export const defectCostOf = (line, product) => {
  const candidates = [line.defectUnitPrice, ...(line.defects || []).map(d => d?.unitPrice ?? d?.price), product.defectUnitPrice, ...(product.defects || []).map(d => d?.unitPrice ?? d?.price), line.cost, product.cost];
  return n(candidates.find(value => n(value) > 0));
 };

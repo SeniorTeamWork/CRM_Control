@@ -1,5 +1,6 @@
+import { smartMatch } from "../data/smartSearch";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, CalendarClock, ClipboardList, CreditCard, Package, Pencil, Plus, Search, Trash2, UserRound } from "lucide-react";
+import { ArrowLeft, CalendarClock, ClipboardList, CreditCard, FileSpreadsheet, Package, Pencil, Plus, Search, Trash2, UserRound } from "lucide-react";
 import { useLanguage as useUILanguage } from "../context/LanguageContext";
 import { translateText as tx } from "../locales/translateText";
 import { formatCurrency } from "../data/currency";
@@ -9,6 +10,8 @@ import { requestSaleDraftResume } from "../data/savedSaleDrafts";
 import { useToast } from "../context/ToastContext";
 import POS from "./POS";
 import ConfirmDialog from "../components/ConfirmDialog";
+import { downloadOrderExcel } from "../data/cartExcel";
+import "../components/ExcelButton.css";
 import "./Orders.css";
 
 const orderDate = (value) => value && !Number.isNaN(new Date(value).getTime())
@@ -54,8 +57,7 @@ export default function Orders({ currentUser, onNavigate, onBackButtonVisibility
       .filter((order) => order.status === "reserved")
       .filter((order) => {
         if (!searchTerms.length) return true;
-        const searchable = normalizeOrderSearch([order.orderNumber, order.customerName, order.customerPhone, ...(order.cart || []).map((item) => item.name)].join(" "));
-        return searchTerms.every((term) => searchable.includes(term));
+        return smartMatch(searchTerm, order.orderNumber, order.customerName, order.customerPhone, (order.cart || []).map((item) => item.name));
       })
       .sort((a, b) => String(a.customerName || "").localeCompare(String(b.customerName || ""), "uz-UZ", { sensitivity: "base", numeric: true })
         || String(a.orderNumber || a.id || "").localeCompare(String(b.orderNumber || b.id || ""), "uz-UZ", { numeric: true }));
@@ -177,6 +179,7 @@ export default function Orders({ currentUser, onNavigate, onBackButtonVisibility
                 <div className="order-customer"><span><UserRound size={16} /></span><div><strong>{order.customerName}</strong><small>+998 {String(order.customerPhone || "").replace(/(\d{2})(\d{3})(\d{2})(\d{2})/, "$1 $2 $3 $4")}</small></div></div>
                 <div className="order-products">{groupProductLines(order.cart).slice(0, 3).map((group) => { const good = group.items.filter((item) => !(item.isDefectSale || item.isDefective || item.defectId)); const defective = group.items.filter((item) => item.isDefectSale || item.isDefective || item.defectId); const quantity = group.items.reduce((sum, item) => sum + Number(item.qty || 0), 0); return <div key={group.identity}><span>{group.name}</span><strong>{quantity} {tx("dona")}{good.length > 0 && defective.length > 0 && <small style={{ display: "block", color: "var(--text-muted)", fontWeight: 500 }}>{tx("Yaroqli")}: {good.reduce((sum, item) => sum + Number(item.qty || 0), 0)} · {tx("Brak")}: {defective.reduce((sum, item) => sum + Number(item.qty || 0), 0)}</small>}</strong></div>; })}{uniqueProductCount(order.cart) > 3 && <small>+ {uniqueProductCount(order.cart) - 3} {tx("xil mahsulot")}</small>}</div>
                 <div className="order-card-meta"><span><Package size={14} />{reservedCount(order)} {tx("dona band")}</span><span><CalendarClock size={14} />{orderDate(order.updatedAt || order.createdAt)}</span></div>
+                <div className="card-excel-row"><button type="button" className="excel-btn" onClick={() => downloadOrderExcel(order)}><FileSpreadsheet size={15} />{tx("Excelga yuklash")}</button></div>
                 <div className="order-card-total"><span>{tx("Jami summa")}</span><strong style={{ fontSize: orderAmountFontSize(formatCurrency(order.total || 0)) }}>{formatCurrency(order.total || 0)}</strong></div>
                 {Number(order.advancePayment) > 0 && <>
                   <div className="order-card-advance"><span>{tx("Oldindan to‘langan")} · {tx(order.advancePaymentMethod === "card" ? "Karta" : "Naqd")}</span><strong>{formatCurrency(Math.min(Number(order.total || 0), Number(order.advancePayment || 0)))}</strong></div>

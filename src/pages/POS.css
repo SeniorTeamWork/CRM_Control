@@ -4101,3 +4101,9 @@ html[data-theme="dark"] .pos-container.pos-split-layout .pos-product-defects { b
   width: max(100%, 240px);
   max-width: calc(100vw - 32px);
 }
+
+/* "Band qilish" uchun to'ldirilmagan mijoz maydonlari */
+.customer-input-box.is-invalid,
+.customer-input-box.is-invalid:focus-within { border-color: var(--danger, #ef4444) !important; background: var(--danger-light, #fef2f2) !important; box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.15) !important; }
+.customer-input-box.is-invalid .customer-input-icon, .customer-input-box.is-invalid .phone-prefix { color: var(--danger, #ef4444) !important; }
+.customer-field-error { display: block; margin: -2px 0 8px 4px; color: var(--danger, #ef4444); font-size: 12px; font-weight: 600; }

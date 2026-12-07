@@ -80,6 +80,66 @@ async function tokenTogrimi(token: string) {
 // Parol yoki kirish kaliti bilan tekshirish
 const ruxsatmi = (body: any) => (body.token ? tokenTogrimi(body.token) : superAdminmi(body.login, body.parol));
 
+// Saytdagi accessStore.js bilan bir xil: PBKDF2 (yangi) yoki SHA-256 (eski) xesh.
+async function xeshMosmi(salt: string, kutilgan: string, iteratsiya: number | undefined, parol: string) {
+  if (!salt || !kutilgan) return false;
+  const matn = new TextEncoder().encode(`${salt}:${parol}`);
+  if (iteratsiya) {
+    const kalit = await crypto.subtle.importKey("raw", matn, "PBKDF2", false, ["deriveBits"]);
+    const bits = await crypto.subtle.deriveBits(
+      { name: "PBKDF2", hash: "SHA-256", salt: new TextEncoder().encode(salt), iterations: iteratsiya }, kalit, 256,
+    );
+    return hex(bits) === kutilgan;
+  }
+  return hex(await crypto.subtle.digest("SHA-256", matn)) === kutilgan;
+}
+
+// Do'kon direktorining login/paroli to'g'rimi (direktor hisobi do'konning o'z loyihasida saqlanadi).
+async function direktormi(dokonId: string, login: string, parol: string) {
+  const { data: m } = await markaz.from("mijoz_loyihalari").select("supabase_url, publishable_key, holat").eq("dokon_id", dokonId).maybeSingle();
+  const klient = m?.supabase_url && m?.publishable_key ? createClient(m.supabase_url, m.publishable_key) : markaz;
+  const { data: qatorlar } = await klient.from("xodimlar").select("login, parol_hash, malumot").eq("dokon_id", dokonId).eq("rol", "direktor").limit(1);
+  const q = qatorlar?.[0];
+  if (!q) return false;
+  const hisob = (q.malumot && typeof q.malumot === "object" ? q.malumot : {}) as Record<string, any>;
+  const hisobLogin = String(q.login || hisob.login || "").trim().toLowerCase();
+  if (!hisobLogin || hisobLogin !== String(login || "").trim().toLowerCase()) return false;
+  return xeshMosmi(hisob.salt, q.parol_hash || hisob.passwordHash, hisob.passwordIterations, String(parol || ""));
+}
+
+// Do'kon yozuvi + yangi Supabase loyihasi ("yarat" va "filial_yarat" uchun umumiy).
+async function dokonVaLoyihaYarat(nomi: string, domen: string | null, telefon: string | null, keyin?: (dokonId: string) => Promise<string | null>) {
+  const { data: dokon, error: dokonXato } = await markaz
+    .from("dokonlar")
+    .insert({ nomi, domen: domen || null, telefon: telefon || null, asosiy: false })
+    .select("id, taklif_kodi")
+    .single();
+  if (dokonXato) return { xato: dokonXato.message };
+  // Masalan filial bog'lanishi — muvaffaqiyatsiz bo'lsa do'kon ham o'chiriladi.
+  if (keyin) {
+    const xato = await keyin(dokon.id);
+    if (xato) {
+      await markaz.from("dokonlar").delete().eq("id", dokon.id);
+      return { xato };
+    }
+  }
+  const tashkilotlar = await (await fetch(`${API}/organizations`, { headers: sarlavha })).json();
+  const javob = await fetch(`${API}/projects`, {
+    method: "POST",
+    headers: sarlavha,
+    body: JSON.stringify({ name: nomi, organization_id: tashkilotlar[0].id, region: "eu-central-1", db_pass: crypto.randomUUID() + "Aa1!" }),
+  });
+  const loyiha = await javob.json();
+  if (!javob.ok) {
+    await markaz.from("dokonlar").delete().eq("id", dokon.id);
+    return { xato: "loyiha yaratilmadi", tafsilot: loyiha };
+  }
+  await markaz.from("mijoz_loyihalari").insert({ dokon_id: dokon.id, project_ref: loyiha.id, supabase_url: `https://${loyiha.id}.supabase.co` });
+  return { dokon_id: dokon.id, taklif_kodi: dokon.taklif_kodi, ref: loyiha.id, holat: "yaratilmoqda" };
+}
+
+const FILIAL_CHEGARASI = 20;
+
 // SQL ichiga matn qo'yish uchun: ' belgisini ikkilaymiz
 const sqlMatn = (s: string) => `'${String(s).replace(/'/g, "''")}'`;
 
@@ -110,42 +170,33 @@ async function ishla(req: Request): Promise<Response> {
   if (body.amal === "yarat") {
     if (!(await ruxsatmi(body))) return json({ xato: body.token ? "sessiya eskirgan" : "login yoki parol noto'g'ri" }, 401);
     if (!body.nomi) return json({ xato: "nomi kerak" }, 400);
+    const natija = await dokonVaLoyihaYarat(body.nomi, body.domen, body.telefon);
+    return json(natija, natija.xato ? 400 : 200);
+  }
 
-    // a) Asosiy loyihadagi dokonlar jadvaliga yangi do'kon
-    const { data: dokon, error: dokonXato } = await markaz
-      .from("dokonlar")
-      .insert({ nomi: body.nomi, domen: body.domen || null, telefon: body.telefon || null, asosiy: false })
-      .select("id, taklif_kodi")
-      .single();
-    if (dokonXato) return json({ xato: dokonXato.message }, 400);
+  // ---------------------------------------------------------------
+  // 1b) FILIAL_YARAT: { "amal": "filial_yarat", "dokon_id", "taklif", "login", "parol", "nomi", "telefon"? }
+  //    Do'kon direktori (o'z login/paroli bilan) o'ziga filial ochadi: yangi do'kon + yangi loyiha.
+  //    Filial har doim bosh do'konga bog'lanadi (filial ichidan ochilsa ham).
+  // ---------------------------------------------------------------
+  if (body.amal === "filial_yarat") {
+    const nomi = String(body.nomi || "").trim();
+    if (!nomi) return json({ xato: "filial nomi kerak" }, 400);
+    const { data: men } = await markaz.from("dokonlar").select("id, taklif_kodi").eq("id", body.dokon_id).maybeSingle();
+    if (!men || String(men.taklif_kodi) !== String(body.taklif || "")) return json({ xato: "do'kon topilmadi" }, 404);
+    if (!(await direktormi(men.id, body.login, body.parol))) return json({ xato: "direktor logini yoki paroli noto'g'ri" }, 401);
 
-    // b) Yangi Supabase loyihasi
-    const tashkilotlar = await (await fetch(`${API}/organizations`, { headers: sarlavha })).json();
-    const javob = await fetch(`${API}/projects`, {
-      method: "POST",
-      headers: sarlavha,
-      body: JSON.stringify({
-        name: body.nomi,
-        organization_id: tashkilotlar[0].id,
-        region: "eu-central-1",
-        db_pass: crypto.randomUUID() + "Aa1!",
-      }),
+    const { data: ota, error: otaXato } = await markaz.from("filiallar").select("ota_id").eq("filial_id", men.id).maybeSingle();
+    if (otaXato) return json({ xato: "filiallar jadvali yo'q — supabase/filiallar.sql faylini asosiy loyihada ishga tushiring", tafsilot: otaXato.message }, 400);
+    const ildiz = ota?.ota_id || men.id;
+    const { count } = await markaz.from("filiallar").select("filial_id", { count: "exact", head: true }).eq("ota_id", ildiz);
+    if ((count || 0) >= FILIAL_CHEGARASI) return json({ xato: `filiallar soni ${FILIAL_CHEGARASI} tadan oshmasin` }, 400);
+
+    const natija = await dokonVaLoyihaYarat(nomi, null, body.telefon, async (dokonId) => {
+      const { error } = await markaz.from("filiallar").insert({ filial_id: dokonId, ota_id: ildiz });
+      return error ? error.message : null;
     });
-    const loyiha = await javob.json();
-    if (!javob.ok) {
-      // Loyiha ochilmasa, do'konni ham o'chiramiz
-      await markaz.from("dokonlar").delete().eq("id", dokon.id);
-      return json({ xato: "loyiha yaratilmadi", tafsilot: loyiha }, 400);
-    }
-
-    // c) Ro'yxatga yozamiz: shu do'kon shu loyihada
-    await markaz.from("mijoz_loyihalari").insert({
-      dokon_id: dokon.id,
-      project_ref: loyiha.id,
-      supabase_url: `https://${loyiha.id}.supabase.co`,
-    });
-
-    return json({ dokon_id: dokon.id, taklif_kodi: dokon.taklif_kodi, ref: loyiha.id, holat: "yaratilmoqda" });
+    return json({ ...natija, ota_id: ildiz }, natija.xato ? 400 : 200);
   }
 
   // ---------------------------------------------------------------
@@ -242,5 +293,34 @@ async function ishla(req: Request): Promise<Response> {
     return json({ saqlandi: !error, token: await tokenYarat(body.login) });
   }
 
-  return json({ xato: "amal noma'lum: 'yarat', 'holat', 'ochir' yoki 'eslatma' bo'lishi kerak" }, 400);
+  // ---------------------------------------------------------------
+  // 5) PAROL_YOZ: { "amal": "parol_yoz", "token", "dokon_id", "xodim", "login", "parol" }
+  //    Super Admin do'kon xodimiga yangi parol berganda, uni yopiq dokon_parollari jadvaliga yozadi
+  //    (keyin Super Admin panelida ko'rish uchun). Jadvalga sayt kaliti bilan kirib bo'lmaydi.
+  // ---------------------------------------------------------------
+  if (body.amal === "parol_yoz") {
+    if (!(await ruxsatmi(body))) return json({ xato: "sessiya eskirgan" }, 401);
+    if (!body.dokon_id || !body.xodim || !body.parol) return json({ xato: "dokon_id, xodim va parol kerak" }, 400);
+    const { error } = await markaz.from("dokon_parollari").upsert({
+      dokon_id: body.dokon_id,
+      xodim: String(body.xodim),
+      login: body.login || null,
+      parol: body.parol,
+      yangilangan_at: new Date().toISOString(),
+    });
+    if (error) return json({ xato: error.message }, 400);
+    return json({ saqlandi: true });
+  }
+
+  // ---------------------------------------------------------------
+  // 6) PAROLLAR: { "amal": "parollar", "token", "dokon_id" } — Super Admin o'rnatgan parollar ro'yxati.
+  // ---------------------------------------------------------------
+  if (body.amal === "parollar") {
+    if (!(await ruxsatmi(body))) return json({ xato: "sessiya eskirgan" }, 401);
+    const { data, error } = await markaz.from("dokon_parollari").select("xodim, login, parol, yangilangan_at").eq("dokon_id", body.dokon_id);
+    if (error) return json({ xato: error.message }, 400);
+    return json({ parollar: data || [] });
+  }
+
+  return json({ xato: "amal noma'lum: 'yarat', 'filial_yarat', 'holat', 'ochir', 'eslatma', 'parol_yoz' yoki 'parollar' bo'lishi kerak" }, 400);
 }
