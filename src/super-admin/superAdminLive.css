@@ -14,9 +14,9 @@
 
 /* Bosiladigan statistika kartalari */
 .sa-stat-link { width: 100%; font: inherit; color: inherit; text-align: inherit; cursor: pointer; transition: border-color .2s ease, box-shadow .2s ease, transform .15s ease; }
-.sa-stat-link:hover { border-color: #c9d8f6; box-shadow: 0 16px 30px -18px #1a3e8a59; }
+.sa-stat-link:hover { border-color: var(--primary-border); box-shadow: 0 16px 30px -18px #1a3e8a59; }
 .sa-stat-link:active { transform: scale(.98); }
-.sa-stat-link:focus-visible { outline: 2px solid #1463f3; outline-offset: 2px; }
+.sa-stat-link:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 
 /* Jadvaldagi holat belgisi */
 .sa-live { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; white-space: nowrap; }

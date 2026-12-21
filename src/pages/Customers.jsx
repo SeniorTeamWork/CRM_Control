@@ -1,6 +1,7 @@
+import { smartMatch } from "../data/smartSearch";
 import { translateText as tx } from "../locales/translateText";
 import { useLanguage as useUILanguage } from "../context/LanguageContext";
-import React, { useState, useEffect, useLayoutEffect, useRef } from "react";
+import React, { useState, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { createPortal } from "react-dom";
 import "./Customers.css";
 import {
@@ -21,7 +22,7 @@ import { uzbekRegions } from "../data/regions";
 
 import { formatCurrency } from "../data/currency";
 import { getData, useDataVersion } from "../supabase/db";
-import { saveCustomers } from "../supabase/bolimlar/mijozlar";
+import { ADDITIONAL_CUSTOMERS_KEY, saveCustomers } from "../supabase/bolimlar/mijozlar";
 const formatName = (value) => value
   .replace(/[^\p{L}\s'ʻʼ’‘-]/gu, "")
   .replace(/\s+/g, " ")
@@ -119,6 +120,34 @@ export default function Customers({ filter, onNavigate }) {
   // Boshqa kassir yoki kompyuterda o'zgarsa, Supabase'dan kelgan yangi holat qayta o'qiladi.
   const dataVersion = useDataVersion();
   useEffect(() => { if (dataVersion) setCustomerList(getData("crm_customers", [])); }, [dataVersion]);
+  // Qo'shimcha sotuv bo'limi mijozlari alohida ro'yxatda saqlanadi; bu yerda ular ham ko'rinadi.
+  const [additionalCustomers, setAdditionalCustomers] = useState(() => {
+    const saved = getData(ADDITIONAL_CUSTOMERS_KEY, []);
+    return Array.isArray(saved) ? saved : [];
+  });
+  useEffect(() => {
+    const saved = getData(ADDITIONAL_CUSTOMERS_KEY, []);
+    setAdditionalCustomers(Array.isArray(saved) ? saved : []);
+  }, [dataVersion]);
+  const allCustomers = useMemo(() => {
+    const identity = (customer) => `${String(customer.name || "").trim().toLocaleLowerCase("uz-UZ")}|${String(customer.phone || "").replace(/\D/g, "").slice(-9)}`;
+    const merged = customerList.map((customer) => ({ ...customer }));
+    const byIdentity = new Map(merged.map((customer) => [identity(customer), customer]));
+    additionalCustomers.forEach((customer) => {
+      const existing = byIdentity.get(identity(customer));
+      if (existing) {
+        // Ikkala kassada ham xarid qilgan mijoz: ko'rsatkichlar qo'shib ko'rsatiladi.
+        existing.purchases = Number(existing.purchases || 0) + Number(customer.purchases || 0);
+        existing.spent = Number(existing.spent || 0) + Number(customer.spent || 0);
+        existing.debt = Number(existing.debt || 0) + Number(customer.debt || 0);
+        return;
+      }
+      const entry = { ...customer, phone: customer.phone || "", id: `additional-${customer.id}`, sourceId: customer.id, sourceKey: ADDITIONAL_CUSTOMERS_KEY };
+      merged.push(entry);
+      byIdentity.set(identity(entry), entry);
+    });
+    return merged;
+  }, [customerList, additionalCustomers]);
 
   // Ro'yxat o'zgarganda LocalStorage ga saqlash
   useEffect(() => {
@@ -199,11 +228,17 @@ export default function Customers({ filter, onNavigate }) {
   const handleConfirmDelete = () => {
     if (!customerToDelete) return;
 
-    const updatedList = customerList.filter(
-      (customer) => customer.id !== customerToDelete.id
-    );
-    setCustomerList(updatedList);
-    saveCustomers(updatedList);
+    if (customerToDelete.sourceKey === ADDITIONAL_CUSTOMERS_KEY) {
+      const updatedAdditional = additionalCustomers.filter((customer) => String(customer.id) !== String(customerToDelete.sourceId));
+      setAdditionalCustomers(updatedAdditional);
+      saveCustomers(updatedAdditional, ADDITIONAL_CUSTOMERS_KEY);
+    } else {
+      const updatedList = customerList.filter(
+        (customer) => customer.id !== customerToDelete.id
+      );
+      setCustomerList(updatedList);
+      saveCustomers(updatedList);
+    }
 
     setIsDeleteModalOpen(false);
     success(`${customerToDelete.name} o'chirildi`);
@@ -215,16 +250,15 @@ export default function Customers({ filter, onNavigate }) {
     setCustomerToDelete(null);
   };
 
-  const filtered = customerList
+  const filtered = allCustomers
     .map((customer, index) => ({ customer, index }))
     .filter(({ customer: c }) => {
       const q = search.toLowerCase().trim();
-      const cleanPhone = c.phone.replace(/\D/g, "");
+      const cleanPhone = String(c.phone || "").replace(/\D/g, "");
       const cleanSearchPhone = q.replace(/\D/g, "");
 
       const matchSearch =
-        c.name.toLowerCase().includes(q) ||
-        c.phone.toLowerCase().includes(q) ||
+        smartMatch(q, c.name, c.phone, c.address) ||
         (cleanSearchPhone && cleanPhone.includes(cleanSearchPhone));
 
       const matchTab = tab === "all" || c.status === tab;
@@ -249,7 +283,7 @@ export default function Customers({ filter, onNavigate }) {
     })
     .map(({ customer }) => customer);
 
-  const totalDebt = customerList
+  const totalDebt = allCustomers
     .filter((c) => c.debt > 0)
     .reduce((s, c) => s + c.debt, 0);
 
@@ -280,21 +314,21 @@ export default function Customers({ filter, onNavigate }) {
         {[
           {
             label: "Jami mijozlar",
-            value: customerList.length,
+            value: allCustomers.length,
             icon: Users,
             color: "var(--brand)",
             bg: "var(--brand-light)",
           },
           {
             label: "VIP mijozlar",
-            value: customerList.filter((c) => c.status === "vip").length,
+            value: allCustomers.filter((c) => c.status === "vip").length,
             icon: Crown,
             color: "var(--violet)",
             bg: "var(--violet-light)",
           },
           {
             label: "Qarzdor",
-            value: customerList.filter((c) => c.debt > 0).length,
+            value: allCustomers.filter((c) => c.debt > 0).length,
             icon: UserX,
             color: "var(--danger)",
             bg: "var(--danger-light)",
@@ -445,6 +479,7 @@ export default function Customers({ filter, onNavigate }) {
                             <div className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>
                               {c.name}
                             </div>
+                            {c.sourceKey === ADDITIONAL_CUSTOMERS_KEY && <div className="text-xs" style={{ color: "var(--brand)" }}>{tx("Qo‘shimcha sotuv")}</div>}
                           </div>
                         </div>
                       </td>

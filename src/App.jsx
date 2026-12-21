@@ -6,9 +6,10 @@ import { useLanguage as useUILanguage } from "./context/LanguageContext";
 import './App.css';
 import './BackButton.css';
 import { useEffect, useRef, useState } from "react";
+import { startAutoBackup } from "./data/dataBackup";
 import { ArrowLeft, ShoppingCart } from "lucide-react";
 import { ThemeProvider } from "./context/ThemeContext";
-import { ToastProvider } from "./context/ToastContext";
+import { ToastProvider, useToast } from "./context/ToastContext";
 import { LanguageProvider } from "./context/LanguageContext";
 import Sidebar from "./components/Sidebar";
 import Topbar from "./components/Topbar";
@@ -21,6 +22,7 @@ import Returns from "./pages/Returns";
 import Transfers from "./pages/Transfers";
 import Products from "./pages/Products";
 import DefectiveProducts from "./pages/DefectiveProducts";
+import Catalog from "./pages/Catalog";
 import ProductDetail from "./pages/ProductDetail";
 // import Inventory from "./pages/Inventory";  <----- OMBOR 
 import Customers from "./pages/Customers";
@@ -51,6 +53,7 @@ import { prepareSaleReadyData } from "./data/saleReadyReset";
 import { getDirector } from "./data/accessStore";
 import { activateTenantStorage, hasAdminSession, logoutAdmin } from "./super-admin/tenantStorage";
 import { reportLogin, useTenantPresenceReporter } from "./super-admin/tenantPresence";
+import { claimDeviceSession, deviceSessionTaken, markKicked } from "./data/deviceSession";
 import { runPageTransition } from "./utils/motion";
 import SuperAdminLogin from "./super-admin/SuperAdminLogin";
 import SuperAdminPanel from "./super-admin/SuperAdminPanel";
@@ -104,7 +107,7 @@ function renderPage(page, onNavigate, onBack, user, onProfileSaved, posCartProps
     return <CustomerDetail saleCustomer={saleCustomer} onBack={onBack} onNavigate={onNavigate} />;
   }
   if (page.startsWith("customer-")) {
-    const id = parseInt(page.replace("customer-", ""), 10);
+    const id = page.slice("customer-".length); // ID matn bo'lishi mumkin (masalan 1765…-0), raqamga aylantirilmaydi
     return (
       <CustomerDetail
         customerId={id}
@@ -124,7 +127,7 @@ function renderPage(page, onNavigate, onBack, user, onProfileSaved, posCartProps
     );
   }
   if (page.startsWith("supplier-")) {
-    const id = parseInt(page.replace("supplier-", ""), 10);
+    const id = page.slice("supplier-".length); // ID matn bo'lishi mumkin (masalan 1765…-0), raqamga aylantirilmaydi
     return (
       <SupplierDetail
         supplierId={id}
@@ -133,7 +136,7 @@ function renderPage(page, onNavigate, onBack, user, onProfileSaved, posCartProps
     );
   }
   if (page.startsWith("employee-")) {
-    const id = parseInt(page.replace("employee-", ""), 10);
+    const id = page.slice("employee-".length); // ID matn bo'lishi mumkin (masalan 1765…-0), raqamga aylantirilmaydi
     return (
       <EmployeeDetail
         employeeId={id}
@@ -142,7 +145,7 @@ function renderPage(page, onNavigate, onBack, user, onProfileSaved, posCartProps
     );
   }
   if (page.startsWith("debt-")) {
-    const id = parseInt(page.replace("debt-", ""), 10);
+    const id = page.slice("debt-".length); // ID matn bo'lishi mumkin (masalan 1765…-0), raqamga aylantirilmaydi
     return <DebtDetail debtorId={id} onBack={onBack} />;
   }
 
@@ -217,6 +220,8 @@ function renderPage(page, onNavigate, onBack, user, onProfileSaved, posCartProps
       return <Products onNavigate={onNavigate} />;
     case "defective-products":
       return <DefectiveProducts onSellDefect={onSellDefect} onNavigate={onNavigate} />;
+    case "products-catalog":
+      return <Catalog onNavigate={onNavigate} />;
     case "categories":
       return (
         <Placeholder
@@ -478,13 +483,14 @@ function Shell({ onLogout, user, initialPage }) {
       setPosCartOpen(false);
       return;
     }
-    if (page === "sales-pos" && routeRef.current.history.length > 0) {
+    // "Qo'shimcha sotuv" sahifasidagi tugma doim Bosh sahifaga qaytaradi (oldingi sahifaga emas).
+    if (page === "sales-pos") {
       if (additionalPosBackTimerRef.current) return;
       setAdditionalPosTransitionLoading(true);
       additionalPosBackTimerRef.current = window.setTimeout(() => {
         additionalPosBackTimerRef.current = null;
         setAdditionalPosTransitionLoading(false);
-        goBack();
+        navigateImmediately("dashboard");
       }, 1000);
       return;
     }
@@ -517,15 +523,19 @@ function Shell({ onLogout, user, initialPage }) {
         <main ref={contentRef} className={`app-main-view flex-1 overflow-y-auto p-6 ${isPosPage ? "app-pos-main" : ""}${page === "ai-chat" ? " ai-chat-shell-scroll" : ""}`} style={page === "sales-pos" ? { paddingLeft: "clamp(12px, 1.2vw, 24px)", paddingRight: "clamp(12px, 1.2vw, 24px)" } : undefined}>
           <div className={`${isPosPage ? "app-pos-content" : "app-page-content"}${page === "sales-pos" || page === "drafts" ? " app-page-content-fluid" : ""}`}>
 
-            {(history.length > 0 || (page === "ustolar" && profileUsta) || (isPosPage && posCartOpen)) && !hasOwnBackButton && !(page === "orders" && ordersEditorOpen) && (
-              <button
-                type="button"
-                onClick={handleShellBack}
-                aria-label={tx(isPosPage && posCartOpen ? "Mahsulot tanlashga qaytish" : "Oldingi sahifaga qaytish")}
-                className={`app-back-button${isPosPage && posCartOpen ? " is-cart-back" : ""}`}
-              >
-                <ArrowLeft size={16} aria-hidden="true" style={{ flexShrink: 0 }} />{tx("Orqaga")}</button>
-            )}
+            {(history.length > 0 || page === "sales-pos" || (page === "ustolar" && profileUsta) || (isPosPage && posCartOpen)) && !hasOwnBackButton && !(page === "orders" && ordersEditorOpen) && (() => {
+              const cartBack = isPosPage && posCartOpen;
+              const homeBack = page === "sales-pos" && !cartBack;
+              return (
+                <button
+                  type="button"
+                  onClick={handleShellBack}
+                  aria-label={tx(cartBack ? "Mahsulot tanlashga qaytish" : homeBack ? "Bosh sahifaga qaytish" : "Oldingi sahifaga qaytish")}
+                  className={`app-back-button${cartBack ? " is-cart-back" : ""}${homeBack ? " is-home-back" : ""}`}
+                >
+                  <ArrowLeft size={16} aria-hidden="true" style={{ flexShrink: 0 }} />{tx(homeBack ? "Bosh sahifaga qaytish" : "Orqaga")}</button>
+              );
+            })()}
             {page === "sales-pos" && isPosPage && (
               <button
                 type="button"
@@ -558,6 +568,25 @@ function Shell({ onLogout, user, initialPage }) {
 }
 
 // ── App root ────────────────────────────────────────
+// Supabase yozuvni rad etsa ekranda ogohlantirish chiqadi (bir xil xato 15 soniyada bir martadan ko'p emas).
+function SyncErrorNotice() {
+  const { error } = useToast();
+  useEffect(() => {
+    let last = { key: "", at: 0 };
+    const onError = (event) => {
+      const { table = "", message = "" } = event.detail || {};
+      const key = `${table}|${message}`;
+      if (key === last.key && Date.now() - last.at < 15000) return;
+      last = { key, at: Date.now() };
+      const what = table === "mahsulotlar" ? "Mahsulot qoldig'i" : table === "sotuvlar" ? "Sotuv" : "O'zgarish";
+      error(`${what} bazaga saqlanmadi`, message ? `Supabase: ${message}` : "Internet yoki Supabase sozlamasini tekshiring.");
+    };
+    window.addEventListener("crm-sync-error", onError);
+    return () => window.removeEventListener("crm-sync-error", onError);
+  }, [error]);
+  return null;
+}
+
 export default function App() {
   const companyName = useTenantCompanyName(isTenantPortal ? tenantId : "", isTenantPortal ? tenantInvite : "");
   useEffect(() => {
@@ -569,6 +598,9 @@ export default function App() {
   // Sahifa yangilanganda (F5 / Ctrl+R) oldingi kirish tiklanadi; hisob ma'lumoti qayta tekshiriladi.
   const [user, setUser] = useState(() => (isTenantPortal ? readSession() : null));
   useEffect(() => { if (user) writeSession(user); else clearSession(); }, [user]);
+  // Avtomatik zaxira: yoqilgan bo'lsa, CRM ochiq turganda har 2 kunda hamma ma'lumot Excel'ga saqlanadi.
+  const backupUserId = user?.id || user?.login || "";
+  useEffect(() => (backupUserId ? startAutoBackup() : undefined), [backupUserId]);
   const [firstTenantSetup, setFirstTenantSetup] = useState(false);
   const [superAdmin, setSuperAdmin] = useState(hasAdminSession);
   useEffect(() => {
@@ -577,7 +609,9 @@ export default function App() {
       setUser((current) => {
         if (current?.type === "director") {
           const director = getDirector();
-          return director && current.credentialId === director.salt ? current : null;
+          if (!director || current.credentialId !== director.salt) return null;
+          const sectionsKey = JSON.stringify(director.allowedSections || null);
+          return current.sectionsKey === sectionsKey ? current : { ...current, sectionsKey };
         }
         if (current?.type !== "employee") return current;
         try {
@@ -587,7 +621,7 @@ export default function App() {
           }
           const permissions = employee.permissions || [];
           if (current.name === employee.name && current.role === employee.role && JSON.stringify(current.permissions) === JSON.stringify(permissions)) return current;
-          const updated = { type: "employee", id: employee.id, name: employee.name, role: employee.role, permissions, credentialId: employee.salt };
+          const updated = { type: "employee", id: employee.id, name: employee.name, role: employee.role, permissions, credentialId: employee.salt, deviceSid: current.deviceSid };
           return updated;
         } catch { return current; }
       });
@@ -613,13 +647,26 @@ export default function App() {
   }, [user]);
   // Mijoz portali Super Admin'ga jonli holat yuboradi: kim qachon kirdi, onlaynmi, xatolik bormi.
   useTenantPresenceReporter(isTenantPortal ? tenantId : "", user);
-  const handleLogin = (account) => { if (isTenantPortal) reportLogin(tenantId, account); setUser(account); };
+  // "1 qurilma" rejimi: boshqa qurilmada shu hisob bilan kirilsa, bu qurilma chiqariladi.
+  const withDevice = (account) => (isTenantPortal && account ? { ...account, deviceSid: claimDeviceSession(tenantId, account) } : account);
+  const handleLogin = (account) => { if (isTenantPortal) reportLogin(tenantId, account); setUser(withDevice(account)); };
+  useEffect(() => {
+    if (!isTenantPortal || !user?.deviceSid) return undefined;
+    let alive = true;
+    const check = async () => {
+      if (await deviceSessionTaken(tenantId, user) && alive) { markKicked(); setUser(null); }
+    };
+    const timer = window.setInterval(check, 15000);
+    check();
+    return () => { alive = false; window.clearInterval(timer); };
+  }, [user]);
   const handleLogout = () => setUser(null);
 
   return (
     <LanguageProvider>
       <ThemeProvider>
         <ToastProvider>
+          <SyncErrorNotice />
           {!isTenantPortal ? (
             superAdmin ? <SuperAdminPanel onLogout={() => { logoutAdmin(); setSuperAdmin(false); }} /> : <SuperAdminLogin onLogin={() => setSuperAdmin(true)} />
           ) : user ? (
@@ -627,7 +674,7 @@ export default function App() {
           ) : getDirector() ? (
             <Login onLogin={handleLogin} tenantId={tenantId} tenantInvite={tenantInvite} />
           ) : (
-            <TenantWelcome tenantId={tenantId} invite={tenantInvite} onReady={(account) => { reportLogin(tenantId, account); setFirstTenantSetup(true); setUser(account); }} />
+            <TenantWelcome tenantId={tenantId} invite={tenantInvite} onReady={(account) => { reportLogin(tenantId, account); setFirstTenantSetup(true); setUser(withDevice(account)); }} />
           )}
         </ToastProvider>
       </ThemeProvider>

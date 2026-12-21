@@ -1,0 +1,31 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "crm-control",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["start"],
+      "port": 3000,
+      "env": { "BROWSER": "none" }
+    },
+    {
+      "name": "gladiator",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["--prefix", "C:/Users/ANUBIS/gladiator1-main", "run", "dev", "--", "--port", "8091"],
+      "port": 8091
+    },
+    {
+      "name": "restoran-qr-menu",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["C:/Users/ANUBIS/restoran-qr-menu-09.12.2026/server.js"],
+      "port": 8095
+    },
+    {
+      "name": "ulfatlar-react",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["C:/Users/ANUBIS/ulfatlar-qr-menu-react/server/server.cjs"],
+      "port": 8096,
+      "env": { "PORT": "8096" }
+    }
+  ]
+}

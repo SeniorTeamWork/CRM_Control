@@ -5,6 +5,7 @@
 import { useEffect, useState } from "react";
 import { readProfile } from "../data/profileStore";
 import { getData, setData } from "../supabase/db";
+import { alohidaLoyihami, supabase } from "../supabase/supabase";
 
 export const PRESENCE_KEY = "tenant_presence_v1";
 export const HEARTBEAT_MS = 30 * 1000;
@@ -44,6 +45,17 @@ function userLabel(user) {
 }
 
 /* ---------------- Mijoz (CRM) tomoni ---------------- */
+
+// Har bir xodim/direktorning o'z faolligi: do'kon loyihasidagi xodimlar.oxirgi_faollik ustuniga yoziladi.
+// Super Admin shu orqali nechta xodim onlayn ekanini ko'radi. Oddiy sinxronizatsiya bu ustunga tegmaydi.
+export function touchStaffPresence(tenantId, user, { login = false } = {}) {
+  if (!tenantId || !user || process.env.NODE_ENV === "test" || !alohidaLoyihami()) return;
+  const at = nowIso();
+  const patch = login ? { oxirgi_faollik: at, oxirgi_kirish: at } : { oxirgi_faollik: at };
+  let query = supabase.from("xodimlar").update(patch).eq("dokon_id", tenantId);
+  query = user.type === "director" ? query.eq("rol", "direktor") : query.eq("ilova_id", String(user.id));
+  Promise.resolve(query).catch(() => { /* faollik yozilmasa ham ilova ishlayveradi */ });
+}
 
 export function reportLogin(tenantId, user) {
   const at = nowIso();
@@ -86,8 +98,9 @@ export function useTenantPresenceReporter(tenantId, user) {
   const userKey = user ? `${user.type}:${user.id || "director"}` : "";
   useEffect(() => {
     if (!tenantId || !user) return undefined;
-    const beat = () => reportHeartbeat(tenantId, user);
-    beat();
+    const beat = () => { reportHeartbeat(tenantId, user); touchStaffPresence(tenantId, user); };
+    reportHeartbeat(tenantId, user);
+    touchStaffPresence(tenantId, user, { login: true });
     const timer = window.setInterval(beat, HEARTBEAT_MS);
     const onVisible = () => { if (document.visibilityState === "visible") beat(); };
     const onLeave = () => reportOffline(tenantId);

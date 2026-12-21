@@ -250,7 +250,7 @@ table {
   .hover\:bg-blue-50\/30:hover {
     background-color: color-mix(
       in srgb,
-      oklch(97% 0.014 254.604) 30%,
+      var(--primary-light) 30%,
       transparent
     );
   }
@@ -1155,4 +1155,20 @@ table {
     text-align: center;
     white-space: nowrap;
   }
+}
+
+/* Barcha sotuvlar: qidiruv + jadval bloki skrolda yuqorida qotadi, ekran pastigacha tushadi,
+   sotuvlar esa blok ichida pastga skrol bo'ladi. */
+@media (min-width: 1024px) {
+  .sales-table-box {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    display: flex;
+    flex-direction: column;
+    height: calc(100vh - 64px - 24px);
+    height: calc(100dvh - 64px - 24px);
+  }
+  .sales-table-box > .overflow-x-auto { flex: 1 1 auto; min-height: 0; overflow: auto; }
+  .sales-table-box .sales-table-head th { position: sticky; top: 0; z-index: 2; background: var(--surface); box-shadow: inset 0 -1px 0 var(--border-subtle); }
 }

@@ -1,3 +1,4 @@
+import { smartMatch, smartFilter } from "../data/smartSearch";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Package, RotateCcw, Search, ShoppingCart, Truck } from "lucide-react";
 import DateRangeFilter, { matchesDateRange } from "../components/DateRangeFilter";
@@ -104,7 +105,7 @@ export default function DefectiveProducts({ onSellDefect, onNavigate }) {
   const query = normalizeProductText(search);
   const filtered = defectiveItems.filter((item) => {
     const values = [item.productId, item.id, item.product, item.category, item.reason];
-    const matchesText = values.some((value) => normalizeProductText(value).includes(query));
+    const matchesText = smartMatch(search, values);
     const date = new Date(item.date || "");
     const day = Number.isNaN(date.getTime()) ? String(item.date || "").slice(0, 10) : [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-");
     return (matchesText || !query) && saleMatchesProduct({ items: [{ id: item.productId, name: item.product, category: item.category }] }, products, categoryFilter) && matchesDateRange(day, dateFrom, dateTo);
@@ -127,15 +128,12 @@ export default function DefectiveProducts({ onSellDefect, onNavigate }) {
       ...receiptInfo.products.flatMap((product) => [product.id, product.sku, product.name, product.category, product.brand]),
       ...receiptInfo.lines.flatMap((line) => [line.id, line.productId, line.sku, line.name, line.productName, line.category, line.brand]),
     ].filter((value) => value != null).join(" "));
-    return terms.every((term) => searchableText.includes(term));
+    return smartMatch(defectSupplierQuery, searchableText.split(" "));
   });
   const defectProductMatches = useMemo(() => {
     const terms = normalizeProductText(defectSupplierQuery).split(/\s+/).filter(Boolean);
     if (!terms.length) return [];
-    return products.filter((product) => terms.every((term) =>
-      [product.id, product.sku, product.name, product.brand, product.category]
-        .some((value) => normalizeProductText(value).includes(term))
-    )).slice(0, 8);
+    return smartFilter(products, defectSupplierQuery, (product) => [product.name, product.shortName, product.sku, product.id, product.brand, product.category]).slice(0, 8);
   }, [defectSupplierQuery, products]);
 
   const now = new Date();

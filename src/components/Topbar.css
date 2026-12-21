@@ -434,7 +434,8 @@
 }
 .currency-rate-card { transform-origin: center; will-change: transform, opacity; }
 /* Kurs oynasi boshqa oyna (POS mahsulot oynasi) ustidan ochilganda ham eng yuqorida tursin. */
-#main-modal-root > .crm-content-modal.currency-rate-modal { z-index: 20; }
+/* Ochiq oynalar (Modal: z-index 200) ustida turadi; orqadagi oyna yopilmaydi, faqat xiralashadi. */
+#main-modal-root > .crm-content-modal.currency-rate-modal { z-index: 1000; background: rgba(15, 23, 42, 0.45); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
 
 /* Telefonda yuqori panel ekranga to'liq sig'ishi uchun: joy yetmasa qidiruv maydoni torayadi,
    o'ngdagi tugmalar (valyuta, til, mavzu, profil) esa siqilmaydi. */

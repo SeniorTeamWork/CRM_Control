@@ -2104,9 +2104,15 @@
 }
 
 .customer-return-card { background: var(--surface); border-color: var(--border); padding: 16px; border-radius: 16px; box-shadow: 0 3px 12px rgba(15,23,42,.025); transition: border-color .18s, box-shadow .18s, transform .18s; }
-.customer-return-card:hover { border-color: var(--brand); box-shadow: 0 6px 20px rgba(37,99,235,.08); transform: translateY(-1px); }
+.customer-return-card:hover { border-color: var(--brand); box-shadow: 0 6px 20px rgba(var(--primary-rgb),.08); transform: translateY(-1px); }
 .customer-return-main > strong { font-size: 14px; }
 .customer-return-main > span { display: block; line-height: 1.5; }
 .customer-return-open { display: block; color: var(--brand); font-size: 11px; font-weight: 600; margin-top: 7px; }
 .customer-returns-panel { max-height: 540px; overflow-y: auto; }
 @media (prefers-reduced-motion: reduce) { .customer-return-card { transition: none; } .customer-return-card:hover { transform: none; } }
+
+/* Xarid tafsilotlari: tovarlarning asl (katalog) narxi */
+.customer-sale-condition small.customer-sale-original-note { color: var(--text-secondary); font-weight: 600; }
+.customer-sale-original-total b em { font-style: normal; font-size: 11px; font-weight: 600; }
+.customer-sale-original-total b em.is-less { color: var(--danger); }
+.customer-sale-original-total b em.is-more { color: var(--success); }

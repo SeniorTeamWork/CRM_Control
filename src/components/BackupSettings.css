@@ -1,0 +1,77 @@
+.backup-settings { display: flex; flex-direction: column; gap: 18px; }
+.backup-settings h3 { font-size: 15px; font-weight: 600; color: var(--text-primary); margin: 0; }
+.backup-settings p { font-size: 13px; color: var(--text-muted); margin: 4px 0 0; }
+
+.backup-all, .backup-auto, .backup-list {
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 16px;
+  background: var(--surface);
+}
+.backup-all { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.backup-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+.backup-btn {
+  display: inline-flex; align-items: center; gap: 7px;
+  height: 40px; padding: 0 16px; border-radius: 10px;
+  border: 1px solid var(--border); background: var(--surface);
+  color: var(--text-primary); font-size: 14px; font-weight: 600; cursor: pointer;
+  transition: background .15s, border-color .15s, color .15s;
+}
+.backup-btn:hover { border-color: var(--brand); color: var(--brand); }
+.backup-btn:disabled { opacity: .6; cursor: default; }
+.backup-btn.excel { color: #15803d; border-color: #bbf7d0; background: #f0fdf4; }
+.backup-btn.excel:hover { background: #15803d; color: #fff; border-color: #15803d; }
+.backup-btn.pdf { color: #b91c1c; border-color: #fecaca; background: #fef2f2; }
+.backup-btn.pdf:hover { background: #b91c1c; color: #fff; border-color: #b91c1c; }
+.backup-btn.primary { background: var(--brand); border-color: var(--brand); color: #fff; }
+.backup-btn.primary:hover { filter: brightness(.95); color: #fff; }
+.backup-btn.ghost { color: var(--text-muted); }
+
+.backup-auto-head { display: flex; align-items: flex-start; gap: 12px; }
+.backup-auto-head > svg { color: var(--brand); margin-top: 2px; flex-shrink: 0; }
+.backup-auto-head > div { flex: 1; min-width: 0; }
+
+.backup-switch {
+  position: relative; width: 44px; height: 24px; border-radius: 999px; flex-shrink: 0;
+  background: var(--border); border: 0; cursor: pointer; transition: background .2s;
+}
+.backup-switch span {
+  position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%;
+  background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.2); transition: transform .2s;
+}
+.backup-switch.on { background: var(--brand); }
+.backup-switch.on span { transform: translateX(20px); }
+
+.backup-auto-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 14px 0 10px; }
+.backup-auto-grid > div { background: var(--surface-2, var(--bg)); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; min-width: 0; }
+.backup-auto-grid span { display: block; font-size: 12px; color: var(--text-muted); }
+.backup-auto-grid b { display: block; font-size: 13px; color: var(--text-primary); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.backup-settings .backup-hint { font-size: 12px; margin: 0 0 12px; }
+
+.backup-list h3 { margin-bottom: 8px; }
+.backup-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 0; border-top: 1px solid var(--border); }
+.backup-row:first-of-type { border-top: 0; }
+.backup-row-name { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--text-primary); min-width: 0; }
+.backup-row-name svg { color: var(--text-faint); flex-shrink: 0; }
+.backup-row-name small { color: var(--text-muted); font-size: 12px; }
+
+.backup-mini {
+  display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 11px;
+  border-radius: 8px; font-size: 12.5px; font-weight: 600; cursor: pointer; border: 1px solid;
+}
+.backup-mini.excel { color: #15803d; border-color: #bbf7d0; background: #f0fdf4; }
+.backup-mini.excel:hover { background: #15803d; color: #fff; }
+.backup-mini.pdf { color: #b91c1c; border-color: #fecaca; background: #fef2f2; }
+.backup-mini.pdf:hover { background: #b91c1c; color: #fff; }
+
+.backup-settings .spin { animation: backup-spin 1s linear infinite; }
+@keyframes backup-spin { to { transform: rotate(360deg); } }
+
+[data-theme="dark"] .backup-btn.excel, [data-theme="dark"] .backup-mini.excel { background: rgba(21,128,61,.15); border-color: rgba(34,197,94,.35); color: #4ade80; }
+[data-theme="dark"] .backup-btn.pdf, [data-theme="dark"] .backup-mini.pdf { background: rgba(185,28,28,.15); border-color: rgba(248,113,113,.35); color: #f87171; }
+
+@media (max-width: 640px) {
+  .backup-auto-grid { grid-template-columns: 1fr; }
+  .backup-row { flex-wrap: wrap; }
+}

@@ -70,8 +70,13 @@ export function sectionForPage(page) {
 
 export function canAccess(user, page) {
   if (!user) return false;
-  if (user.type === "director") return true;
   const section = sectionForPage(page);
+  if (user.type === "director") {
+    // Super Admin direktorga ham bo'limlarni cheklashi mumkin (allowedSections). Sozlamalar doim ochiq.
+    const allowed = getDirector()?.allowedSections;
+    if (!Array.isArray(allowed) || !section || section === "settings") return true;
+    return allowed.includes(section) || allowed.includes(legacyGroupForPage[section]);
+  }
   if (!section) return true;
   const permissions = user.permissions || [];
   return permissions.includes(section) || permissions.includes(legacyGroupForPage[section]);
@@ -213,7 +218,7 @@ export function readSession() {
     if (saved?.type === "employee") {
       const employee = readEmployees().find((entry) => entry.id === saved.id && entry.status === "active" && entry.login);
       return employee && saved.credentialId === employee.salt
-        ? { type: "employee", id: employee.id, name: employee.name, role: employee.role, permissions: employee.permissions || [], credentialId: employee.salt }
+        ? { type: "employee", id: employee.id, name: employee.name, role: employee.role, permissions: employee.permissions || [], credentialId: employee.salt, deviceSid: saved.deviceSid }
         : null;
     }
   } catch { /* Invalid session */ }

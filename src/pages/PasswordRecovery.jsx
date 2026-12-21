@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, ArrowRight, Building2, Check, CheckCircle2, Eye, EyeOff, LockKeyhole, Mail, Phone, ShieldCheck, Store } from "lucide-react";
+import { ArrowLeft, ArrowRight, Building2, Check, CheckCircle2, Eye, EyeOff, LockKeyhole, Mail, Phone, ShieldCheck } from "lucide-react";
+import BrandMark from "../components/BrandMark";
 import { readProfile } from "../data/profileStore";
 import { getDirector, resetDirectorAfterRecovery } from "../data/accessStore";
 import { cancelRecovery, consumeRecoveryTicket, finishRecoveryVerification, recoveryDemoCode, resendRecoveryCode, startRecovery as beginRecovery, verifyRecoveryCode } from "../data/passwordRecovery";
@@ -107,7 +108,7 @@ export default function PasswordRecovery({ tenantId, tenantInvite, onBack, onCom
   const steps = c.steps;
   return <div className="pr-page">
     <aside className="pr-brand-panel">
-      <div className="pr-brand-top"><div className="pr-brand-mark"><Store size={20}/></div><div><strong>{tenant?.name || "CRM tizimi"}</strong><span>{lang === "ru" ? "Платформа управления бизнесом" : "Biznesni boshqarish platformasi"}</span></div><div className="pr-lang">{["uz", "ru"].map(code => <button type="button" key={code} onClick={() => setLang(code)} className={lang === code ? "active" : ""}>{code.toUpperCase()}</button>)}</div></div>
+      <div className="pr-brand-top"><BrandMark size={40} /><div><strong>{tenant?.name || "CRM tizimi"}</strong><span>{lang === "ru" ? "Платформа управления бизнесом" : "Biznesni boshqarish platformasi"}</span></div><div className="pr-lang">{["uz", "ru"].map(code => <button type="button" key={code} onClick={() => setLang(code)} className={lang === code ? "active" : ""}>{code.toUpperCase()}</button>)}</div></div>
       <div className="pr-brand-copy"><h1>{lang === "ru" ? "Полный контроль над вашим бизнесом" : "Biznesingizni to'liq nazorat qiling"}</h1><p>{lang === "ru" ? "Управляйте продажами, складом, финансами и клиентами в одном месте." : "Savdo, ombor, moliya va mijozlarni bir joydan boshqaring."}</p>{(lang === "ru" ? ["Продажи и управление складом", "CRM клиентов и задолженность", "Финансовая аналитика и отчёты", "POS-терминал и чеки"] : ["Sotuv va inventar boshqaruvi", "Mijozlar CRM va qarzdorlik", "Moliyaviy tahlil va hisobotlar", "POS terminal va chek tizimi"]).map(item => <div className="pr-feature" key={item}><CheckCircle2 size={18}/>{item}</div>)}</div>
       <small>© 2026 {tenant?.name || "CRM tizimi"}. {lang === "ru" ? "Все права защищены." : "Barcha huquqlar himoyalangan."}</small>
     </aside>

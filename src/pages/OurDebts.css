@@ -45,3 +45,7 @@
     min-width: 650px;
   }
 }
+
+.our-debts-row-link { cursor: pointer; }
+.our-debts-row-link:hover td { background: var(--brand-light); }
+.our-debts-row-link:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }

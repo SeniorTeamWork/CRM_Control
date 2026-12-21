@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 import { readEmployees, saveEmployees } from "../data/employeeStore";
 import { ACCESS_SECTIONS, createCredentials, expandEmployeePermissions, getDirector } from "../data/accessStore";
-import { readDebtPayments, readPosSales, withDebtBalance } from "../data/debtPayments";
+import { readDebtPayments, readPosSales, saleOverpaidAmount, withDebtBalance } from "../data/debtPayments";
 import { dateKey, formatSalaryPeriod, monthKey, salaryMonthRows } from "../data/salaryHistory";
 import { useToast } from "../context/ToastContext";
 
@@ -122,7 +122,7 @@ export default function EmployeeDetail({ employeeId, onBack }) {
   if (!data) return <div className="space-y-6 fade-in"><button type="button" onClick={onBack} className="app-back-button"><ArrowLeft size={16} aria-hidden="true" />{tx("Orqaga")}</button><div className="card p-6 text-sm" style={{ color: "var(--text-muted)" }}>{tx("Xodim topilmadi")}</div></div>;
 
   const rc = roleColors[data.role] || { bg: "var(--surface-2)", color: "var(--text-muted)" };
-  const employeeRevenue = employeeSales.reduce((sum, sale) => sum + Number(sale.amount || 0), 0);
+  const employeeRevenue = employeeSales.reduce((sum, sale) => sum + Number(sale.amount || 0) + saleOverpaidAmount(sale), 0);
 
   const saveEdit = async () => {
     const name = form.name.trim();

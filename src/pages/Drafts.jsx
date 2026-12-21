@@ -1,5 +1,6 @@
+import { smartMatch } from "../data/smartSearch";
 import React, { useEffect, useState } from "react";
-import { FilePenLine, Plus, Search, Pin, Trash2, Check, Pencil, ArrowLeft, ShoppingCart, Play } from "lucide-react";
+import { FilePenLine, FileSpreadsheet, Plus, Search, Pin, Trash2, Check, Pencil, ArrowLeft, ShoppingCart, Play } from "lucide-react";
 import { translateText as tx } from "../locales/translateText";
 import { useLanguage } from "../context/LanguageContext";
 import ConfirmDialog from "../components/ConfirmDialog";
@@ -8,6 +9,8 @@ import { deleteSaleDraft, readSavedSaleDrafts, requestSaleDraftResume } from "..
 import { groupProductLines, uniqueProductCount } from "../data/productCounts";
 import { formatCurrency } from "../data/currency";
 import PosWorkspace from "./PosWorkspace";
+import { downloadDraftExcel } from "../data/cartExcel";
+import "../components/ExcelButton.css";
 import "./Drafts.css";
 import { getData, setData } from "../supabase/db";
 const KEY = "crm_notes_drafts_v1";
@@ -48,8 +51,8 @@ export default function Drafts({ onBack, onNavigate }) {
     if (persist(next)) { setEditor(null); toast.success("Qoralama saqlandi"); }
   };
   const searchTerm = query.trim().toLocaleLowerCase("uz-UZ");
-  const visible = notes.filter(n => !searchTerm || (n.title + " " + n.body).toLocaleLowerCase("uz-UZ").includes(searchTerm)).sort((a,b) => a.title.localeCompare(b.title, "uz", { sensitivity: "base" }));
-  const visibleSales = saleDrafts.filter(draft => !searchTerm || [draft.customerName, draft.customerPhone, ...(draft.cart || []).map(item => item.name)].join(" ").toLocaleLowerCase("uz-UZ").includes(searchTerm)).sort((a,b) => saleDraftTime(b) - saleDraftTime(a));
+  const visible = notes.filter(n => !searchTerm || smartMatch(searchTerm, n.title, n.body)).sort((a,b) => a.title.localeCompare(b.title, "uz", { sensitivity: "base" }));
+  const visibleSales = saleDrafts.filter(draft => !searchTerm || smartMatch(searchTerm, draft.customerName, draft.customerPhone, (draft.cart || []).map(item => item.name))).sort((a,b) => saleDraftTime(b) - saleDraftTime(a));
   const totalDrafts = notes.length + saleDrafts.length;
   const pinnedDrafts = notes.filter(note => note.pinned).length;
   const resumeSale = draft => {
@@ -94,6 +97,7 @@ export default function Drafts({ onBack, onNavigate }) {
             <div className="saved-sale-draft-top"><span><ShoppingCart size={16}/>{tx("Sotuv qoralamasi")}</span><time dateTime={draft.savedAt || draft.openedAt}>{date(draft.savedAt || draft.openedAt, lang)}</time></div>
             <div className="saved-sale-customer"><span className="saved-sale-avatar">{(draft.customerName || "M").slice(0, 1).toLocaleUpperCase("uz-UZ")}</span><div><h3>{draft.customerName || tx("Mijoz ko‘rsatilmagan")}</h3><p className="saved-sale-draft-phone">{draft.customerPhone ? `+998 ${String(draft.customerPhone).replace(/(\d{2})(\d{3})(\d{2})(\d{2})/, "$1 $2 $3 $4")}` : tx("Telefon kiritilmagan")}</p></div></div>
             <div className="saved-sale-draft-products">{groupProductLines(draft.cart).slice(0, 2).map(group => <span key={group.identity}>{group.name} · {group.items.reduce((sum, item) => sum + Number(item.qty || 0), 0)} {tx("dona")}</span>)}{uniqueProductCount(draft.cart) > 2 && <span>+ {tx("yana")} {uniqueProductCount(draft.cart) - 2} {tx("xil mahsulot")}</span>}</div>
+            <div className="card-excel-row"><button type="button" className="excel-btn" onClick={() => downloadDraftExcel(draft)}><FileSpreadsheet size={15} />{tx("Excelga yuklash")}</button></div>
             <div className="saved-sale-draft-summary"><span>{tx("Jami summa")}</span><strong>{formatCurrency(saleDraftTotal(draft))}</strong></div>
             <footer><button className="saved-sale-delete" onClick={() => setDeletingSale(draft)}>{tx("O‘chirish")}</button><button className="saved-sale-resume" onClick={() => resumeSale(draft)}><Play size={15}/>{tx("Davom ettirish")}</button></footer>
           </article>

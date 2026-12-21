@@ -1,3 +1,4 @@
+import { smartMatch } from "../data/smartSearch";
 import { formatCardNumber, resolveReceivingCard } from "../data/directorCards";
 import { returnKeyFor, returnedQuantityFor } from './customerDetailHelpers';
 import { SaleProductList, uniqueSaleProductCount } from './CustomerSaleProducts';
@@ -43,10 +44,22 @@ import {
 import { useToast } from "../context/ToastContext";
 import { uzbekRegions } from "../data/regions";
 
-import { formatCurrency, moneyInputValue, toBaseMoney } from "../data/currency";
+import { formatCurrency, formatSaleMoney, moneyInputValue, toBaseMoney } from "../data/currency";
 import { getProducts, saveProducts } from "../supabase/bolimlar/mahsulotlar";
-import { getCustomers, saveCustomers } from "../supabase/bolimlar/mijozlar";
+import { ADDITIONAL_CUSTOMERS_KEY, getCustomers, saveCustomers } from "../supabase/bolimlar/mijozlar";
 import { ADDITIONAL_SALES_KEY, SALES_KEY, getReturns, getSales, saveReturns, saveSales } from "../supabase/bolimlar/sotuvlar";
+// Qo'shimcha sotuv mijozlari ro'yxatda "additional-<id>" ko'rinishida ochiladi.
+const additionalCustomerById = (customerId) => {
+  const raw = String(customerId ?? "");
+  if (!raw.startsWith("additional-")) return null;
+  try {
+    const list = getCustomers(ADDITIONAL_CUSTOMERS_KEY);
+    const found = Array.isArray(list) ? list.find((c) => String(c.id) === raw.slice(11)) : null;
+    return found ? { ...found, id: raw } : null;
+  } catch {
+    return null;
+  }
+};
 export default function CustomerDetail({ customerId, saleCustomer, onBack, onNavigate }) {
   useUILanguage();
   const modalRoot = document.getElementById("main-modal-root");
@@ -62,7 +75,7 @@ export default function CustomerDetail({ customerId, saleCustomer, onBack, onNav
     c.name?.trim().toLowerCase() === saleCustomer?.name?.trim().toLowerCase();
   const originalCustomer = saleCustomer
     ? savedCustomers.find(matchesSale) || saleCustomer
-    : savedCustomers.find((c) => String(c.id) === String(customerId)) || { name: "Mijoz", phone: "", region: "", purchases: 0, spent: 0, debt: 0 };
+    : savedCustomers.find((c) => String(c.id) === String(customerId)) || additionalCustomerById(customerId) || { name: "Mijoz", phone: "", region: "", purchases: 0, spent: 0, debt: 0 };
 
   const { success, error } = useToast();
 
@@ -192,11 +205,11 @@ export default function CustomerDetail({ customerId, saleCustomer, onBack, onNav
         </span>
         <span className="customer-debt-purchase-stats">
           <span><small>{tx("Jami miqdor")}</small><b>{itemQuantity.toLocaleString("uz-UZ")} {tx("dona")} · {tx(itemTypes)}{tx(" xil")}</b></span>
-          <span><small>{tx("Sotuv summasi")}</small><b>{formatCurrency(sale.amount)}</b></span>
+          <span><small>{tx("Sotuv summasi")}</small><b>{formatSaleMoney(sale.amount, sale)}</b></span>
           <span><small>{tx("To‘langan")}</small><b>{formatCurrency(paid)}</b></span>
         </span>
       </span>
-      <span className="customer-debt-purchase-balance"><small>{tx("Qolgan qarz")}</small><b>{formatCurrency(sale.debtBalance)}</b></span>
+      <span className="customer-debt-purchase-balance"><small>{tx("Qolgan qarz")}</small><b>{formatSaleMoney(sale.debtBalance, sale)}</b></span>
     </>;
     const openDetails = () => {
         setDebtDetailSaleId(sale.id);
@@ -228,7 +241,7 @@ export default function CustomerDetail({ customerId, saleCustomer, onBack, onNav
     const remainingQuantity = Math.max(0, quantity - returned);
     if (!remainingQuantity) return;
     let originalSale = sale;
-    try { originalSale = getSales().find((entry) => String(entry.id) === String(sale.id)) || sale; } catch { /* Use the visible sale if it is not in the saved list. */ }
+    try { originalSale = getSales(sale.sourceSalesKey === ADDITIONAL_SALES_KEY ? ADDITIONAL_SALES_KEY : SALES_KEY).find((entry) => String(entry.id) === String(sale.id)) || sale; } catch { /* Use the visible sale if it is not in the saved list. */ }
     const soldLines = Array.isArray(originalSale.items) && originalSale.items.length ? originalSale.items : sale.items || [];
     const grossItemsTotal = soldLines.reduce((sum, line) => sum + Number(line.price || 0) * Number(line.qty ?? line.quantity ?? 0), 0);
     const originalAmount = Number(originalSale.amount ?? originalSale.total ?? sale.amount ?? grossItemsTotal);
@@ -556,12 +569,15 @@ export default function CustomerDetail({ customerId, saleCustomer, onBack, onNav
   const deleteCustomer = () => {
     if (debtAmount > 0) return; // Qarzi to'lanmaguncha mijozni o'chirib bo'lmaydi.
     try {
-      const saved = getCustomers(undefined, null);
+      const additionalId = String(customer.id ?? "").startsWith("additional-") ? String(customer.id).slice(11) : null;
+      const listKey = additionalId !== null ? ADDITIONAL_CUSTOMERS_KEY : undefined;
+      const saved = getCustomers(listKey, null);
       const list = Array.isArray(saved) ? saved : [];
-      const sameCustomer = (item) => customer.id != null && item.id != null
-        ? String(item.id) === String(customer.id)
+      const targetId = additionalId ?? customer.id;
+      const sameCustomer = (item) => targetId != null && item.id != null
+        ? String(item.id) === String(targetId)
         : item.name?.trim().toLowerCase() === customer.name.trim().toLowerCase();
-      saveCustomers(list.filter((item) => !sameCustomer(item)));
+      saveCustomers(list.filter((item) => !sameCustomer(item)), listKey);
     } catch {
       error("Mijoz o'chirilmadi", "Qayta urinib ko'ring.");
       return;
@@ -863,7 +879,7 @@ export default function CustomerDetail({ customerId, saleCustomer, onBack, onNav
             {[
               {
                 icon: ShoppingBag,
-                label: "Jami xaridlar",
+                label: "Xarid qilingan tovar",
                 value: `${totalPurchased} ta`,
                 color: "var(--brand)",
                 bg: "var(--brand-light)",
@@ -1093,7 +1109,7 @@ export default function CustomerDetail({ customerId, saleCustomer, onBack, onNav
                                 "var(--text-primary)",
                             }}
                           >
-                            {formatCurrency(s.amount)}</td>
+                            {formatSaleMoney(s.amount, s)}</td>
 
                           <td
                             className="px-5 py-3.5 text-sm font-semibold"
@@ -1101,7 +1117,7 @@ export default function CustomerDetail({ customerId, saleCustomer, onBack, onNav
                               color: Number(s.debtBalance || 0) > 0 ? "var(--danger)" : "var(--text-muted)",
                             }}
                           >
-                            {Number(s.debtBalance || 0) > 0 ? formatCurrency(s.debtBalance) : "—"}
+                            {Number(s.debtBalance || 0) > 0 ? formatSaleMoney(s.debtBalance, s) : "—"}
                           </td>
 
                           <td
@@ -1656,8 +1672,8 @@ export default function CustomerDetail({ customerId, saleCustomer, onBack, onNav
                 <div className="max-h-56 overflow-y-auto divide-y" style={{ borderColor: "var(--border-subtle)" }}>
                   {saleItems.length ? saleItems.map((item, index) => (
                     <div key={String(item.id) + "-" + index} className="px-4 py-3 flex items-start justify-between gap-4 text-sm">
-                      <div className="min-w-0"><div className="font-semibold break-words" style={{ color: "var(--text-primary)" }}>{item.name || tx("Mahsulot")}</div><div className="text-xs mt-1" style={{ color: "var(--text-muted)" }}>{item.qty ?? item.quantity ?? 0} × {formatCurrency(item.price || 0)}</div>{Number(item.returnedQuantity) > 0 && <div className="text-xs mt-1" style={{ color: "var(--danger)" }}>{tx("Qaytarildi")}: {item.returnedQuantity} {tx("dona")} · {formatCurrency(item.refundAmount || 0)}</div>}</div>
-                      <strong className="shrink-0 text-right" style={{ color: "var(--text-primary)" }}>{formatCurrency(item.total ?? Number(item.price || 0) * Number(item.qty ?? item.quantity ?? 0))}</strong>
+                      <div className="min-w-0"><div className="font-semibold break-words" style={{ color: "var(--text-primary)" }}>{item.name || tx("Mahsulot")}</div><div className="text-xs mt-1" style={{ color: "var(--text-muted)" }}>{item.qty ?? item.quantity ?? 0} × {formatSaleMoney(item.price || 0, relatedSale)}</div>{Number(item.returnedQuantity) > 0 && <div className="text-xs mt-1" style={{ color: "var(--danger)" }}>{tx("Qaytarildi")}: {item.returnedQuantity} {tx("dona")} · {formatSaleMoney(item.refundAmount || 0, relatedSale)}</div>}</div>
+                      <strong className="shrink-0 text-right" style={{ color: "var(--text-primary)" }}>{formatSaleMoney(item.total ?? Number(item.price || 0) * Number(item.qty ?? item.quantity ?? 0), relatedSale)}</strong>
                     </div>
                   )) : <p className="p-4 text-sm" style={{ color: "var(--text-muted)" }}>{tx("Mahsulotlar tafsiloti saqlanmagan")}</p>}
                 </div>
@@ -1670,7 +1686,7 @@ export default function CustomerDetail({ customerId, saleCustomer, onBack, onNav
               {receivingCard && <div className="text-xs" style={{ color: "var(--text-muted)" }}>{tx("Qabul qiluvchi karta")}: {receivingCard.name || tx("Karta")} · {formatCardNumber(receivingCard.number)}</div>}
               <button type="button" className="btn-primary w-full justify-center" onClick={() => {
                 const printableSale = receiptSale && { ...receiptSale, amount: Number(relatedSale.amount || 0), paidAmount, debtBalance: remainingAmount };
-                if (!printableSale || !printSaleReceipt({ sale: printableSale, payment: { ...selectedPayment, receivingCard }, customer, seller, refundRecords: saleReturns, currency: formatCurrency })) error("Chek ochilmadi", "Brauzerda yangi oynalarni ochishga ruxsat bering.");
+                if (!printableSale || !printSaleReceipt({ sale: printableSale, payment: { ...selectedPayment, receivingCard }, customer, seller, refundRecords: saleReturns, currency: (value) => formatSaleMoney(value, printableSale) })) error("Chek ochilmadi", "Brauzerda yangi oynalarni ochishga ruxsat bering.");
               }}><Printer size={15} />{tx("Chekni chiqarish / Chop etish")}</button>
             </div>
           );
@@ -1701,8 +1717,7 @@ export default function CustomerDetail({ customerId, saleCustomer, onBack, onNav
               .filter((sale) => {
                 const query = returnSalesSearch.trim().toLowerCase();
                 if (!query) return true;
-                return [sale.displayId, sale.id, dateLabel(sale.createdAt || sale.date)]
-                  .some((value) => String(value || "").toLowerCase().includes(query));
+                return smartMatch(query, sale.displayId, sale.id, dateLabel(sale.createdAt || sale.date), (sale.items || []).map((item) => item.name));
               })
               .map((sale) => {
                 const itemQuantity = Array.isArray(sale.items)
@@ -1728,13 +1743,12 @@ export default function CustomerDetail({ customerId, saleCustomer, onBack, onNav
                       <strong>{sale.displayId || sale.id}</strong>
                       <small>{dateLabel(sale.createdAt || sale.date)} · {quantityLabel}</small>
                     </span>
-                    <span className="customer-return-sale-amount">{formatCurrency(sale.amount)}</span>
+                    <span className="customer-return-sale-amount">{formatSaleMoney(sale.amount, sale)}</span>
                   </button>
                 );
               })}
             {profileSales.length > 0 && returnSalesSearch.trim() && !profileSales.some((sale) =>
-              [sale.displayId, sale.id, dateLabel(sale.createdAt || sale.date)]
-                .some((value) => String(value || "").toLowerCase().includes(returnSalesSearch.trim().toLowerCase()))
+              smartMatch(returnSalesSearch, sale.displayId, sale.id, dateLabel(sale.createdAt || sale.date), (sale.items || []).map((item) => item.name))
             ) && <p className="customer-return-sales-empty">{tx("Mos sotuv topilmadi")}</p>}
             {profileSales.length === 0 && <p className="customer-return-sales-empty">{tx("Xaridlar topilmadi")}</p>}
           </div>

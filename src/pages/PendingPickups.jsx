@@ -1,3 +1,4 @@
+import { smartMatch } from "../data/smartSearch";
 import { useEffect, useMemo, useState } from "react";
 import { CalendarClock, CheckCircle2, ClipboardList, Download, FileText, MapPin, Package, Printer, Search, UserRound } from "lucide-react";
 import Modal from "../components/Modal";
@@ -89,8 +90,7 @@ export default function PendingPickups() {
   const normalizedQuery = query.trim().toLocaleLowerCase("uz-UZ");
   const visibleSales = useMemo(() => sales.filter((sale) => {
     if (!normalizedQuery) return true;
-    const text = [sale.displayId, sale.id, sale.customer, sale.customerName, sale.customerPhone, sale.deliveryAddress, ...sale.pendingItems.flatMap((item) => [item.name, item.deliveryAddress, item.deliveryDate])].join(" ").toLocaleLowerCase("uz-UZ");
-    return text.includes(normalizedQuery);
+    return smartMatch(normalizedQuery, sale.displayId, sale.id, sale.customer, sale.customerName, sale.customerPhone, sale.deliveryAddress, sale.pendingItems.flatMap((item) => [item.name, item.deliveryAddress, item.deliveryDate]));
   }), [sales, normalizedQuery]);
   const dispatchedCount = sales.filter((sale) => sale.pendingItems.some((item) => item.deliveryStatus === "dispatched")).length;
   const pendingQuantity = sales.reduce((sum, sale) => sum + sale.pendingItems.reduce((total, item) => total + quantityOf(item), 0), 0);

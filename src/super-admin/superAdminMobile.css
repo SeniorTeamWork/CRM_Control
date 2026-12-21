@@ -2,15 +2,15 @@
 .sa-menu-toggle, .sa-sidebar-close, .sa-sidebar-backdrop { display: none; }
 
 .sa-bell { border-radius: 10px; transition: transform 160ms ease, background-color 160ms ease; }
-.sa-bell:hover { background: #f1f6ff; }
+.sa-bell:hover { background: var(--primary-light); }
 .sa-bell:active { transform: scale(.93); }
 .sa-bell i { display: grid; place-items: center; top: 1px; right: 0; width: auto; min-width: 18px; height: 18px; padding: 0 4px; box-sizing: border-box; border: 2px solid #fff; border-radius: 999px; background: #f04452; color: #fff; font-size: 10px; font-style: normal; font-weight: 800; line-height: 1; box-shadow: 0 2px 6px #f0445250; }
 .sa-side-help { display: flex; align-items: center; gap: 9px; width: 100%; padding: 8px 10px; border: 0; background: transparent; color: #667da8; font-size: 13px; text-align: left; cursor: pointer; }
-.sa-side-help:hover { color: #1763ec; background: #f5f8ff; border-radius: 9px; }
+.sa-side-help:hover { color: var(--primary); background: var(--primary-light); border-radius: 9px; }
 .sa-side-status { display: flex; align-items: center; gap: 9px; padding: 8px 10px 15px; color: #7182a4; font-size: 12px; }
 .sa-side-status i { width: 9px; height: 9px; border-radius: 50%; background: #16bd7b; box-shadow: 0 0 0 4px #16bd7b14; }
 .sa-admin-profile > button { display: grid; place-items: center; width: 28px; min-width: 28px; height: 28px; margin: 0; padding: 0; border: 0; border-radius: 8px; background: transparent; color: #758aac; cursor: pointer; }
-.sa-admin-profile > button:hover { background: #f1f6ff; color: #1763ec; }
+.sa-admin-profile > button:hover { background: var(--primary-light); color: var(--primary); }
 .sa-admin-profile > button svg { transform: rotate(180deg); }
 
 @media (max-width: 1300px) and (min-width: 901px) {
@@ -186,7 +186,7 @@
   box-sizing: border-box;
   border: 1px solid rgb(255 255 255 / 82%);
   border-radius: 24px;
-  background: linear-gradient(145deg, #fff 0%, #f5f9ff 100%);
+  background: linear-gradient(145deg, #fff 0%, var(--primary-light) 100%);
   box-shadow: 0 25px 70px rgb(9 29 72 / 28%);
   text-align: center;
   animation: sa-notice-card-in 240ms cubic-bezier(.2, .8, .2, 1);
@@ -199,7 +199,7 @@
   width: 225px;
   height: 225px;
   border-radius: 50%;
-  background: radial-gradient(circle, #dbeaff 0%, rgb(219 234 255 / 0) 69%);
+  background: radial-gradient(circle, var(--primary-soft) 0%, rgb(219 234 255 / 0) 69%);
   pointer-events: none;
 }
 .sa-new-message-close {
@@ -214,12 +214,12 @@
   padding: 0;
   border: 0;
   border-radius: 10px;
-  background: #edf3ff;
+  background: var(--primary-light);
   color: #62789f;
   cursor: pointer;
   transition: background 160ms ease, color 160ms ease, transform 160ms ease;
 }
-.sa-new-message-close:hover { background: #e0ebff; color: #1463f3; transform: rotate(8deg); }
+.sa-new-message-close:hover { background: var(--primary-soft); color: var(--primary); transform: rotate(8deg); }
 .sa-new-message-icon {
   position: relative;
   display: grid;
@@ -228,8 +228,8 @@
   height: 64px;
   margin: 0 auto 17px;
   border-radius: 20px;
-  background: linear-gradient(145deg, #e8f1ff, #dceaff);
-  color: #1463f3;
+  background: linear-gradient(145deg, var(--primary-soft), var(--primary-soft));
+  color: var(--primary);
   box-shadow: 0 10px 24px #1463f326;
 }
 .sa-new-message-icon i {
@@ -242,7 +242,7 @@
   border-radius: 50%;
   background: #16bd7b;
 }
-.sa-new-message-kicker { color: #1463f3; font-size: 11px; font-weight: 800; letter-spacing: .1em; }
+.sa-new-message-kicker { color: var(--primary); font-size: 11px; font-weight: 800; letter-spacing: .1em; }
 .sa-new-message-card h2 { position: relative; margin: 8px 0 9px; color: #12204a; font-size: 24px; line-height: 1.2; }
 .sa-new-message-card p { max-width: 315px; margin: 0 auto; color: #6c7f9f; font-size: 14px; line-height: 1.55; }
 .sa-new-message-card p b { color: #23375f; }
@@ -250,7 +250,7 @@
 .sa-new-message-actions { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 25px; }
 .sa-new-message-actions .sa-primary { min-height: 42px; padding: 10px 14px; }
 .sa-new-message-later { min-height: 42px; padding: 10px 13px; border: 0; border-radius: 10px; background: transparent; color: #7284a4; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
-.sa-new-message-later:hover { background: #edf3ff; color: #2351a2; }
+.sa-new-message-later:hover { background: var(--primary-light); color: var(--primary-hover); }
 @keyframes sa-notice-backdrop-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes sa-notice-card-in { from { opacity: 0; transform: translateY(13px) scale(.96); } to { opacity: 1; transform: translateY(0) scale(1); } }
 @media (max-width: 480px) {
@@ -289,7 +289,7 @@
 .sa-layout .sa-side-status { gap: 10px; padding: 8px 10px; color: var(--text-muted, #6b7280); font-size: 14px; }
 .sa-layout .sa-side-status i { width: 10px; height: 10px; background: var(--success, #10b981); box-shadow: none; }
 .sa-layout .sa-admin-profile { align-items: center; gap: 10px; margin-top: 4px; padding: 8px 10px; border-top: 0; border-radius: 12px; }
-.sa-layout .sa-admin-profile .sa-admin-avatar { width: 32px; height: 32px; flex-shrink: 0; border-radius: 12px; background: linear-gradient(135deg, var(--brand, #2563eb), var(--violet, #8b5cf6)); color: #fff; font-size: 11px; font-weight: 700; }
+.sa-layout .sa-admin-profile .sa-admin-avatar { width: 32px; height: 32px; flex-shrink: 0; border-radius: 12px; background: linear-gradient(135deg, var(--brand, var(--primary)), var(--violet, var(--primary))); color: #fff; font-size: 11px; font-weight: 700; }
 .sa-layout .sa-admin-profile > div { gap: 1px; min-width: 0; }
 .sa-layout .sa-admin-profile b { overflow: hidden; color: var(--text-primary, #111827); font-size: 14px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .sa-layout .sa-admin-profile small { color: var(--text-faint, #9ca3af); font-size: 12px; }

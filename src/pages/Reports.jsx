@@ -1,5 +1,5 @@
 import { reportDay, filterReportPeriod } from "../data/reportPeriod";
-import { createReportPdf } from "../locales/reportPdf";
+import { exportA4 } from "../utils/a4Document";
 import { useTenantCompanyName } from "../data/tenantBrand";
 import { translateText as tx } from "../locales/translateText";
 import { useLanguage as useUILanguage } from "../context/LanguageContext";
@@ -28,7 +28,7 @@ import {
 } from "recharts";
 import { readFinanceOperations } from "../data/financeStore";
 import { readOrders } from "../data/ordersStore";
-import { readDebtPayments, readPosSales, withDebtBalance } from "../data/debtPayments";
+import { readDebtPayments, readPosSales, saleOverpaidAmount, withDebtBalance } from "../data/debtPayments";
 import { formatCurrency } from "../data/currency";
 import { getData, useDataVersion } from "../supabase/db";
 
@@ -134,7 +134,8 @@ export default function Reports() {
       if (!grouped[day]) grouped[day] = { date: day, revenue: 0, profit: 0, expenses: 0 };
       grouped[day][key] += Number(amount || 0);
     };
-    sales.forEach((sale) => add(sale.createdAt || sale.date, "revenue", Number(sale.amount || 0)));
+    // Ortiqcha olingan pul ham daromad sifatida hisoblanadi.
+    sales.forEach((sale) => add(sale.createdAt || sale.date, "revenue", Number(sale.amount || 0) + saleOverpaidAmount(sale)));
     returns.forEach((item) => add(item.date || item.createdAt, "revenue", -Number(item.amount || 0)));
     readOrders().filter((order) => order.status === "reserved" && Number(order.advancePayment || 0) > 0)
       .forEach((order) => add(order.advancePaymentDate || order.updatedAt || order.createdAt, "revenue", order.advancePayment));
@@ -192,7 +193,6 @@ export default function Reports() {
 
   // Eksport funksiyalari
   const mKeys = chartData && chartData.length ? Object.keys(chartData[0]) : [];
-  const fmtVal = (v) => (typeof v === "number" ? formatCurrency(v) : tx(String(v)));
   const columnLabel = key => tx({ date: "Sana", revenue: "Daromad", profit: "Foyda", expenses: "Xarajatlar" }[key] || key);
   const periodLabel =
     dateRange === "today"
@@ -206,67 +206,26 @@ export default function Reports() {
       : "Yil";
   const fileBase = selectedReport.replace(/\s+/g, "-").toLowerCase();
 
-  const handleExcel = () => {
-    const rows = [mKeys.map(columnLabel).join(";")].concat(
-      chartData.map((m) => mKeys.map((k) => fmtVal(m[k])).join(";"))
-    );
-    const csv = "\uFEFF" + rows.join("\n");
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${fileBase}-${dateRange}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+  // Hisobot ham yagona A4 dizaynda: Excel tugmasi faylni yuklab, varaqni printerga ham yuboradi; Chop etish / PDF — darhol printerga.
+  const reportSpec = () => {
+    const columns = mKeys.map((key) => ({ label: columnLabel(key), type: chartData.some((row) => typeof row[key] === "number") ? "money" : "text" }));
+    const totals = mKeys.map((key, index) => (index === 0 ? tx("Jami") : columns[index].type === "money" ? chartData.reduce((sum, row) => sum + (Number(row[key]) || 0), 0) : ""));
+    return {
+      companyName,
+      title: tx(selectedReport),
+      subtitle: `${tx("Davr:")} ${tx(periodLabel)}`,
+      info: [[tx("Davr"), tx(periodLabel)], [tx("Qatorlar soni"), String(chartData.length)]],
+      columns,
+      rows: chartData.map((row) => mKeys.map((key) => (typeof row[key] === "number" ? row[key] : tx(String(row[key] ?? ""))))),
+      footer: totals,
+      signatures: [tx("Tayyorladi (imzo)"), tx("Tasdiqladi (imzo)")],
+      fileName: `${fileBase}-${dateRange}`,
+      sheetName: tx(selectedReport),
+    };
   };
-
-  const handlePrint = () => {
-    const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));
-    const head = mKeys.map((k) => "<th>" + esc(columnLabel(k)) + "</th>").join("");
-    const body = chartData
-      .map(
-        (m) =>
-          "<tr>" +
-          mKeys.map((k) => "<td>" + esc(fmtVal(m[k])) + "</td>").join("") +
-          "</tr>"
-      )
-      .join("");
-    const html =
-      "<html><head><title>" +
-      esc(tx(selectedReport)) +
-      "</title><style>body{font-family:Arial;color:#111;padding:24px}h1{font-size:18px;margin:0 0 4px}p{color:#555;font-size:12px}table{width:100%;border-collapse:collapse;margin-top:14px}th,td{border:1px solid #ccc;padding:8px;text-align:left;font-size:12px}th{background:#f3f4f6}</style></head><body><h1>" + esc(companyName) + " — " +
-      esc(tx(selectedReport)) +
-      "</h1><p>" + esc(tx("Davr:")) + " " +
-      esc(tx(periodLabel)) +
-      "</p><table><tr>" +
-      head +
-      "</tr>" +
-      body +
-      "</table></body></html>";
-    const w = window.open("", "_blank", "width=800,height=600");
-    if (w) {
-      w.document.write(html);
-      w.document.close();
-      w.focus();
-      w.print();
-    }
-  };
-
-  const handlePdf = () => {
-    const lines = [
-      { t: companyName + " — " + tx(selectedReport), s: 15, b: true },
-      { t: tx("Davr:") + " " + tx(periodLabel), s: 10 },
-      { t: mKeys.map(columnLabel).join("     "), s: 10, b: true },
-      ...chartData.map(row => ({ t: mKeys.map(key => fmtVal(row[key])).join("     "), s: 10 })),
-    ];
-    const blob = createReportPdf(lines);
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${fileBase}-${dateRange}.pdf`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
+  const handleExcel = () => { exportA4(reportSpec(), { excel: true }); };
+  const handlePrint = () => { exportA4(reportSpec()); };
+  const handlePdf = () => { exportA4(reportSpec()); };
 
   return (
     <div className="space-y-6 fade-in pb-8">
@@ -314,7 +273,7 @@ export default function Reports() {
             style={{
               background:
                 "linear-gradient(135deg,var(--brand),var(--brand-hover))",
-              boxShadow: "0 2px 8px rgba(37,99,235,0.25)",
+              boxShadow: "0 2px 8px rgba(232, 119, 46,0.25)",
               cursor: "pointer",
             }}
           >
@@ -339,7 +298,7 @@ export default function Reports() {
               }`,
               boxShadow:
                 selectedReport === r.label
-                  ? `0 2px 12px rgba(37,99,235,0.12)`
+                  ? `0 2px 12px rgba(232, 119, 46,0.12)`
                   : "0 2px 8px rgba(15,23,42,0.04)",
               cursor: "pointer",
             }}

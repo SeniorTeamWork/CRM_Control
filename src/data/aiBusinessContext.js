@@ -19,7 +19,7 @@ export function buildBusinessSnapshot() {
   const products = readStockProducts();
   const alerts = stockAlerts(products);
   const returns = readList("crm_returns");
-  const customers = readList("crm_customers");
+  const customers = [...readList("crm_customers"), ...readList("crm_additional_pos_customers")];
   const { incomes, expenses } = readFinanceOperations();
   const reservedAdvances = readOrders().filter((order) => order.status === "reserved").reduce((total, order) => total + Number(order.advancePayment || 0), 0);
   const income = sum(incomes, "amount") + reservedAdvances;

@@ -85,7 +85,7 @@ export async function refreshCentralBankUsdRate() {
 
   const nominal = Number(String(rateItem.Nominal || "1").replace(",", ".")) || 1;
   const usdRate = Number(String(rateItem.Rate).replace(/\s/g, "").replace(",", ".")) / nominal;
-  const current = getCurrencySettings();
+  const current = readStoredCurrencySettings();
   if (Math.abs(current.usdRate - usdRate) > 0.000001) saveCurrencySettings({ ...current, usdRate });
 
   const metadata = {
@@ -101,14 +101,42 @@ export async function refreshCentralBankUsdRate() {
 export function saveManualUsdRate(value) {
   const usdRate = Number(String(value ?? "").replace(/,/g, ""));
   if (!Number.isFinite(usdRate) || usdRate <= 0) return null;
-  const settings = saveCurrencySettings({ ...getCurrencySettings(), code: "USD", usdRate });
+  const settings = saveCurrencySettings({ ...readStoredCurrencySettings(), code: "USD", usdRate });
   setCurrencyRateMode("manual");
   const metadata = { source: "manual", date: "", diff: null, fetchedAt: new Date().toISOString() };
   saveCentralBankRateMeta(metadata);
   return { settings, metadata };
 }
 
+// POS mijoz oynasi o'z valyutasini tanlaydi: oyna ochiq turganda shu valyuta global sozlamani vaqtincha almashtiradi.
+// Oynaning o'z dollar kursi ham bo'lishi mumkin (Markaziy bank yoki qo'lda kiritilgan) — asosiy kurs o'zgarmaydi.
+let currencyOverride = null;
+let rateOverride = 0;
+export function setCurrencyOverride(code, rate = 0) {
+  const next = code === "USD" || code === "UZS" ? code : null;
+  const nextRate = next && Number(rate) > 0 ? Number(rate) : 0;
+  if (next === currencyOverride && nextRate === rateOverride) return;
+  currencyOverride = next;
+  rateOverride = nextRate;
+  window.dispatchEvent(new Event("crm-currency-change"));
+}
+export const getCurrencyOverride = () => currencyOverride;
+export const getStoredCurrencyCode = () => readStoredCurrencySettings().code;
+export const getStoredUsdRate = () => readStoredCurrencySettings().usdRate;
+// Topbar va sozlamalar asosiy (global) valyutani ko'rsatadi — POS oynasining valyutasi bunga ta'sir qilmaydi.
+export const getGlobalCurrencySettings = () => readStoredCurrencySettings();
+function applyOverride(settings) {
+  if (!currencyOverride || !settings.enabled.includes(currencyOverride)) return settings;
+  const usdRate = rateOverride || settings.usdRate;
+  if (currencyOverride === "USD" && !usdRate) return settings;
+  return { ...settings, code: currencyOverride, usdRate };
+}
+
 export function getCurrencySettings() {
+  return applyOverride(readStoredCurrencySettings());
+}
+
+function readStoredCurrencySettings() {
   try {
     const value = getData(STORAGE_KEY, {});
     const usdRate = Number(value.usdRate);
@@ -119,7 +147,8 @@ export function getCurrencySettings() {
 }
 
 export function saveCurrencySettings(next) {
-  const current = getCurrencySettings();
+  // Asosiy (Topbar) sozlama POS mijoz oynalaridan mustaqil: oyna valyutasi va kursi bu yerga yozilmaydi.
+  const current = readStoredCurrencySettings();
   const usdRate = Number(next.usdRate ?? current.usdRate);
   const enabled = Array.isArray(next.enabled) ? SUPPORTED_CURRENCIES.filter((code) => next.enabled.includes(code)) : current.enabled;
   const safeEnabled = enabled.length ? enabled : current.enabled;
@@ -151,6 +180,17 @@ export const formatCurrencyNumber = (value, { input = false } = {}) => {
 export const currencyLabel = () => getCurrencySettings().code === "USD" ? "USD" : getTextLanguage() === "ru" ? "сум" : "so'm";
 
 export const formatCurrency = (value) => `${formatCurrencyNumber(value)} ${currencyLabel()}`;
+
+// Sotuv qaysi valyutada qilingan bo'lsa, tarixda ham o'sha valyutada (sotuv paytidagi kurs bilan) ko'rsatiladi.
+// Eski sotuvlarda valyuta yozilmagan — ular uchun umumiy sozlama ishlaydi.
+export const saleCurrencyOf = (sale) => (sale?.currency === "USD" && Number(sale?.usdRate) > 0 ? "USD" : sale?.currency === "UZS" ? "UZS" : null);
+export const formatSaleMoney = (value, sale) => {
+  const code = saleCurrencyOf(sale);
+  if (!code) return formatCurrency(value);
+  const amount = Number(value) || 0;
+  if (code === "USD") return `${(amount / Number(sale.usdRate)).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USD`;
+  return `${amount.toLocaleString("en-US", { maximumFractionDigits: 0 })} ${getTextLanguage() === "ru" ? "сум" : "so'm"}`;
+};
 
 // Bo'sh qiymat (va so'mda 0) inputda "0" bo'lib turmaydi: "" qaytadi va input placeholder="0" ni ko'rsatadi.
 export const moneyInputValue = (baseValue, grouped = true) => {

@@ -1,3 +1,4 @@
+import { smartMatch } from "../data/smartSearch";
 import Modal from "../components/Modal";
 import { createSalesWord, salesForPeriod, salesReportWeeks } from "../data/salesWordReport";
 import { formatCardNumber } from "../data/directorCards";
@@ -18,13 +19,14 @@ import {
   X,
   AlertTriangle,
 } from "lucide-react";
-import { readDebtPayments, readPosSales, withDebtBalance } from "../data/debtPayments";
+import { readDebtPayments, readPosSales, saleOverpaidAmount, withDebtBalance } from "../data/debtPayments";
 import DateRangeFilter, { matchesDateRange } from "../components/DateRangeFilter";
 import SalesProductFilter from "../components/SalesProductFilter";
 import { normalizeProductText, saleMatchesProduct } from "../data/salesProductFilter";
 import { reportDay } from "../data/reportPeriod";
 
-import { formatCurrency } from "../data/currency";
+import { formatCurrency, formatSaleMoney } from "../data/currency";
+import { a4DateText, exportA4 } from "../utils/a4Document";
 import { uniqueProductCount } from "../data/productCounts";
 import { getProducts } from "../supabase/bolimlar/mahsulotlar";
 import { getReturns } from "../supabase/bolimlar/sotuvlar";
@@ -131,7 +133,7 @@ export default function Sales({ onNavigate }) {
     const searchText = normalizeProductText(search);
 
     const matchSearch =
-      [sale.customer, sale.displayId, sale.id, sale.receiptNumber, ...(sale.items || []).flatMap((item) => [item.id, item.sku, item.name, item.category])].some((value) => (normalizeProductText(value).startsWith(searchText) || normalizeProductText(value).replace(/^[sq]-/, "").startsWith(searchText)));
+      [sale.customer, sale.displayId, sale.id, sale.receiptNumber, ...(sale.items || []).flatMap((item) => [item.id, item.sku, item.name, item.category])].some((value) => smartMatch(searchText, value, normalizeProductText(value).replace(/^[sq]-/, "")));
 
     const matchStatus =
       statusFilter === "all" ||
@@ -141,6 +143,20 @@ export default function Sales({ onNavigate }) {
 
     return matchSearch && matchStatus && saleMatchesProduct(sale, productCatalog, productFilter) && matchesDateRange(sale.createdAt || sale.date, dateFrom, dateTo || dateFrom);
   });
+
+  /* ================= PAGINATION ================= */
+  // Ro'yxat sahifalarga bo'linadi; filtr o'zgarsa birinchi sahifaga qaytiladi.
+  const PAGE_SIZE = 20;
+  const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const [currentPage, setCurrentPage] = useState(1);
+  useEffect(() => { setCurrentPage(1); }, [search, statusFilter, productFilter, dateFrom, dateTo]);
+  const safePage = Math.min(currentPage, pageCount);
+  const pagedSales = filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+  const pageButtons = pageCount <= 7
+    ? Array.from({ length: pageCount }, (_, index) => index + 1)
+    : [...new Set([1, 2, safePage - 1, safePage, safePage + 1, pageCount - 1, pageCount].filter((page) => page >= 1 && page <= pageCount))]
+      .sort((a, b) => a - b)
+      .flatMap((page, index, list) => (index > 0 && page - list[index - 1] > 1 ? ["...", page] : [page]));
 
   /* ================= DELETE ================= */
 
@@ -181,6 +197,28 @@ export default function Sales({ onNavigate }) {
       link.download = `Sotuv-hisoboti-${rangeName}.docx`;
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
+      // Hisobot yagona A4 dizaynda darhol printerga ham yuboriladi.
+      const total = rows.reduce((sum, sale) => sum + Number(sale.amount || 0), 0);
+      const paid = rows.reduce((sum, sale) => sum + Number(sale.paidAmount || 0), 0);
+      const debt = rows.reduce((sum, sale) => sum + Number(sale.debtBalance || 0), 0);
+      exportA4({
+        title: "Sotuv hisoboti",
+        subtitle: rangeName,
+        info: [["Davr", rangeName], ["Sotuvlar soni", String(rows.length)]],
+        columns: [
+          { label: "№", type: "text", align: "c", width: "5%" },
+          { label: "Sana", type: "text", align: "c", width: "15%" },
+          { label: "Chek", type: "text", width: "14%" },
+          { label: "Mijoz", type: "text" },
+          { label: "To'lov", type: "text", align: "c", width: "9%" },
+          { label: "Summa", type: "money", width: "15%" },
+          { label: "Qarz", type: "money", width: "13%" },
+        ],
+        rows: rows.map((sale, index) => [index + 1, a4DateText(sale.date), sale.receiptNumber || sale.id, sale.customerName || sale.customer || "—", sale.payment || sale.paymentMethod || "—", Number(sale.amount || 0), Number(sale.debtBalance || 0)]),
+        footer: ["", "", "", `Jami: ${rows.length} ta sotuv`, "", total, debt],
+        summary: [{ label: "Jami sotuv", value: total, tone: "grand" }, { label: "To'langan", value: paid }, { label: "Qarzga", value: debt, tone: debt > 0 ? "debt" : "" }],
+        signatures: ["Tayyorladi (imzo)", "Tasdiqladi (imzo)"],
+      });
       setExportOpen(false);
       setSelectedReport(null);
     } catch { setExportError("Hisobot tayyorlanmadi. Qayta urinib ko‘ring."); }
@@ -190,11 +228,11 @@ export default function Sales({ onNavigate }) {
   /* ================= STATS ================= */
 
   const adjustedSales = salesWithReturns;
-  const totalSalesAmount = adjustedSales.reduce((total, sale) => total + Number(sale.amount || 0), 0);
+  const totalSalesAmount = adjustedSales.reduce((total, sale) => total + Number(sale.amount || 0) + saleOverpaidAmount(sale), 0);
   const today = new Date().toDateString();
   const todaySalesAmount = sales
     .filter((sale) => { const date = new Date(sale.createdAt || sale.date); return !Number.isNaN(date.getTime()) && date.toDateString() === today; })
-    .reduce((total, sale) => total + Number(sale.amount || 0), 0)
+    .reduce((total, sale) => total + Number(sale.amount || 0) + saleOverpaidAmount(sale), 0)
     - approvedReturns.filter((item) => { const date = new Date(item.date || item.createdAt); return !Number.isNaN(date.getTime()) && date.toDateString() === today; }).reduce((total, item) => total + Number(item.amount || 0), 0);
   const totalReturnedAmount = approvedReturns.reduce((total, item) => total + Number(item.amount || 0), 0);
 
@@ -426,7 +464,7 @@ export default function Sales({ onNavigate }) {
 
             <tbody>
 
-              {filtered.map((sale) => {
+              {pagedSales.map((sale) => {
 
                 const status =
                   statusBadge[sale.status];
@@ -474,13 +512,14 @@ export default function Sales({ onNavigate }) {
                       {tx(uniqueProductCount(sale.items, sale.products))}{tx(" ta")}</td>
 
                     <td className="sales-amount">
-                      <div>{formatCurrency(sale.amount)}</div>
-                      {sale.returnedAmount > 0 && <small style={{ display: "block", marginTop: 3, color: "var(--danger)", fontSize: 11 }}>{tx("Qaytarildi")}: − {formatCurrency(sale.returnedAmount)}</small>}
+                      <div>{formatSaleMoney(sale.amount, sale)}</div>
+                      {saleOverpaidAmount(sale) > 0 && <small style={{ display: "block", marginTop: 3, color: "var(--success)", fontSize: 11 }}>{tx("Ortiqcha to'lov")}: + {formatSaleMoney(saleOverpaidAmount(sale), sale)}</small>}
+                      {sale.returnedAmount > 0 && <small style={{ display: "block", marginTop: 3, color: "var(--danger)", fontSize: 11 }}>{tx("Qaytarildi")}: − {formatSaleMoney(sale.returnedAmount, sale)}</small>}
                     </td>
 
                     <td className="sales-muted">
                       {tx(sale.payment)}
-                      {sale.receivingCard && <small style={{ display: "block" }}>{formatCardNumber(sale.receivingCard.number)}<br />{formatCurrency(sale.initialPaidAmount ?? sale.paidAmount ?? 0)}</small>}
+                      {sale.receivingCard && <small style={{ display: "block" }}>{formatCardNumber(sale.receivingCard.number)}<br />{formatSaleMoney(sale.initialPaidAmount ?? sale.paidAmount ?? 0, sale)}</small>}
                     </td>
 
                     <td className="sales-date">
@@ -566,17 +605,18 @@ export default function Sales({ onNavigate }) {
 
           <div className="sales-pagination">
 
-            {[1, 2, 3, "...", 12].map(
-              (page, index) => (
+            {pageCount > 1 && pageButtons.map(
+              (page, index) => page === "..." ? (
+                <span key={`gap-${index}`} className="sales-pagination-gap">…</span>
+              ) : (
                 <button
-                  key={index}
-                  className={
-                    page === 1
-                      ? "active"
-                      : ""
-                  }
+                  key={page}
+                  type="button"
+                  className={page === safePage ? "active" : ""}
+                  aria-current={page === safePage ? "page" : undefined}
+                  onClick={() => setCurrentPage(page)}
                 >
-                  {tx(page)}
+                  {page}
                 </button>
               )
             )}

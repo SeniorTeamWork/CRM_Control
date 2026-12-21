@@ -306,7 +306,7 @@
 }
 
 .modal-icon {
-  color: var(--brand, #4f46e5);
+  color: var(--brand, var(--primary));
 }
 
 .modal-close-btn {
@@ -393,7 +393,7 @@
 .help-card-value {
   font-size: 14px;
   font-weight: 600;
-  color: var(--brand, #4f46e5);
+  color: var(--brand, var(--primary));
   text-decoration: none;
 }
 
@@ -523,4 +523,11 @@
   .crm-sidebar {
     box-shadow: 14px 0 36px rgba(15, 23, 42, .18) !important;
   }
+}
+
+/* Yig'ilgan menyu: belgilar markazda — yuqoridagi logotip bilan bir chiziqda. */
+.crm-sidebar.is-collapsed .crm-nav-item {
+  justify-content: center;
+  padding-left: 0 !important;
+  padding-right: 0 !important;
 }

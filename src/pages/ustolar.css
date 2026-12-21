@@ -29,7 +29,7 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    background-color: #2563eb;
+    background-color: var(--primary);
     color: white;
     padding: 8px 16px;
     border-radius: 8px;
@@ -39,7 +39,7 @@
 }
 
 .add-btn:hover {
-    background-color: #1d4ed8;
+    background-color: var(--primary-hover);
 }
 
 /* Kartochkalar paneli */
@@ -77,8 +77,8 @@
 
 .emp-dept {
     display: inline-block;
-    background-color: #eff6ff;
-    color: #2563eb;
+    background-color: var(--primary-light);
+    color: var(--primary);
     font-size: 12px;
     padding: 4px 10px;
     border-radius: 20px;
@@ -165,8 +165,8 @@
 
 .form-group input:focus,
 .form-group select:focus {
-    border-color: #2563eb;
-    box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.2);
+    border-color: var(--primary);
+    box-shadow: 0 0 0 2px rgba(var(--primary-rgb), 0.2);
 }
 
 .modal-actions {
@@ -187,7 +187,7 @@
 
 .submit-btn {
     padding: 8px 16px;
-    background: #2563eb;
+    background: var(--primary);
     color: white;
     border: none;
     border-radius: 8px;

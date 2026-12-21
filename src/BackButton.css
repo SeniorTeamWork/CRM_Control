@@ -27,10 +27,10 @@
 
 @media (hover: hover) {
   .app-back-button:hover {
-    background: var(--brand-light, #eff6ff);
-    color: var(--brand, #2563eb);
-    border-color: var(--brand, #2563eb);
-    box-shadow: 0 4px 12px rgba(37, 99, 235, 0.12);
+    background: var(--brand-light, var(--primary-light));
+    color: var(--brand, var(--primary));
+    border-color: var(--brand, var(--primary));
+    box-shadow: 0 4px 12px rgba(var(--primary-rgb), 0.12);
     transform: translateY(-2px);
   }
 
@@ -40,14 +40,14 @@
 }
 
 .app-back-button:focus-visible {
-  outline: 3px solid var(--brand, #2563eb);
+  outline: 3px solid var(--brand, var(--primary));
   outline-offset: 3px;
 }
 
 .app-back-button:active {
-  background: var(--brand-light, #eff6ff);
-  color: var(--brand, #2563eb);
-  border-color: var(--brand, #2563eb);
+  background: var(--brand-light, var(--primary-light));
+  color: var(--brand, var(--primary));
+  border-color: var(--brand, var(--primary));
   transform: translateY(0) scale(0.96);
   box-shadow: none;
   transition-duration: 70ms;
@@ -58,16 +58,16 @@
 }
 
 .app-back-button.is-cart-back {
-  border-color: var(--brand, #2563eb);
-  background: var(--brand, #2563eb);
+  border-color: var(--brand, var(--primary));
+  background: var(--brand, var(--primary));
   color: #fff;
-  box-shadow: 0 5px 14px rgba(37, 99, 235, 0.24);
+  box-shadow: 0 5px 14px rgba(var(--primary-rgb), 0.24);
   font-weight: 700;
 }
 
 @media (hover: hover) {
   .app-back-button.is-cart-back:hover {
-    background: var(--brand-hover, #1d4ed8);
+    background: var(--brand-hover, var(--primary-hover));
     color: #fff;
   }
 }

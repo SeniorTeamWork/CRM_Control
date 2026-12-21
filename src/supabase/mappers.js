@@ -154,6 +154,7 @@ export const saleToRow = (s, w) => {
       deliveredAt: item.deliveredAt || "",
       ...(item.isDefectSale || item.defectId ? { isDefectSale: true, defectId: item.defectId, defectStatus: item.defectStatus, defectReason: item.defectReason } : {}),
       ...(num(item.usdRate) > 0 ? { usdRate: num(item.usdRate), priceCurrency: item.priceCurrency || "UZS", rateSource: item.rateSource || "", priceUsd: num(item.priceUsd) } : {}),
+      ...(num(item.originalPrice) > 0 ? { originalPrice: num(item.originalPrice) } : {}),
       mahsulot_id: ref("mahsulotlar", item.id),
     })),
     buyurtma_id: ref("buyurtmalar", s.sourceOrderId),
@@ -183,6 +184,7 @@ export const saleFromRow = (row, ctx) => {
       deliveredAt: item.deliveredAt || "",
       ...(item.isDefectSale || item.defectId ? { isDefectSale: true, defectId: item.defectId, defectStatus: item.defectStatus, defectReason: item.defectReason } : {}),
       ...(num(item.usdRate) > 0 ? { usdRate: num(item.usdRate), priceCurrency: item.priceCurrency || "UZS", rateSource: item.rateSource || "", priceUsd: num(item.priceUsd) } : {}),
+      ...(num(item.originalPrice) > 0 ? { originalPrice: num(item.originalPrice) } : {}),
     };
   });
   const mapped = merge({

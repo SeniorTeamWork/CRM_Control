@@ -153,7 +153,7 @@
     text-decoration-line: underline;
   }
   .hover\:bg-blue-50\/20:hover {
-    background-color: rgba(239, 246, 255, 0.2);
+    background-color: var(--primary-light);
   }
   .hover\:bg-gray-100:hover {
     background-color: var(--color-gray-100, #f3f4f6);

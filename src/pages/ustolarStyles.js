@@ -46,9 +46,9 @@ export const styles = {
 
   banner: {
     background:
-      "linear-gradient(135deg, #1e1b4b 0%, #312e81 100%)",
+      "linear-gradient(135deg, #1e1b4b 0%, #C2601F 100%)",
     border:
-      "1px solid rgba(99, 102, 241, 0.2)",
+      "1px solid rgba(232, 119, 46, 0.2)",
     borderRadius: "16px",
     padding: "16px",
     color: "#fff",
@@ -77,7 +77,7 @@ export const styles = {
     fontSize: "10px",
     fontWeight: 600,
     marginBottom: "6px",
-    color: "#c7d2fe",
+    color: "#F5C9A6",
   },
 
   bannerTitle: {
@@ -96,7 +96,7 @@ export const styles = {
   },
 
   bannerBtn: {
-    background: "#6366f1",
+    background: "#E8772E",
     color: "#fff",
     border: "none",
     padding: "9px 16px",
@@ -324,7 +324,7 @@ export const styles = {
   ustaSpecialty: {
     fontSize: "11px",
     fontWeight: 600,
-    color: "#818cf8",
+    color: "#E8772E",
     margin: "0 0 2px 0",
     display: "flex",
     alignItems: "center",
@@ -369,7 +369,7 @@ export const styles = {
   metricValue: {
     fontSize: "12px",
     fontWeight: 800,
-    color: "#818cf8",
+    color: "#E8772E",
     display: "flex",
     alignItems: "center",
     gap: "2px",
@@ -527,7 +527,7 @@ export const styles = {
     padding: "9px",
     borderRadius: "10px",
     border: "none",
-    background: "#6366f1",
+    background: "#E8772E",
     color: "#fff",
     fontWeight: 700,
     fontSize: "12px",

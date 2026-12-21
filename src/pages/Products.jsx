@@ -1,3 +1,4 @@
+import { smartMatch, smartSearchScore } from "../data/smartSearch";
 import SalesProductFilter from "../components/SalesProductFilter";
 import { saleMatchesProduct } from "../data/salesProductFilter";
 import "./Sales.css";
@@ -19,7 +20,11 @@ import {
   AlertTriangle,
   Truck,
   Search,
+  Plus,
+  Tags,
 } from "lucide-react";
+import AddProductModal from "../components/AddProductModal";
+import CategoryManagerModal from "../components/CategoryManagerModal";
 
 import { useToast } from "../context/ToastContext";
 import { useLanguage } from "../context/LanguageContext";
@@ -29,6 +34,14 @@ import { reservedQuantities } from "../data/ordersStore";
 import { getProducts, saveProducts } from "../supabase/bolimlar/mahsulotlar";
 import { findSameNameProduct, findSkuOwner, productLabel, skuTakenMessage } from "../data/productIdentity";
 import { getSuppliers } from "../supabase/bolimlar/taminotchilar";
+import { defectCostOf } from "../data/supplierReturns";
+
+// Ombor qiymati: yaroqli qism tan narxida, brak qism esa brak tan narxida hisoblanadi.
+const productStockValue = (product) => {
+  const stock = Math.max(0, Number(product.stock) || 0);
+  const defective = Math.min(stock, Math.max(0, Number(product.defectiveStock) || 0));
+  return (stock - defective) * (Number(product.cost) || 0) + defective * defectCostOf({}, product);
+};
 
 const decimalStockUnits = new Set(["metr", "meter", "m", "santimetr", "sm", "cm", "millimetr", "mm", "kilometr", "km", "kilogramm", "kg", "gramm", "g", "milligramm", "mg", "litr", "l", "millilitr", "ml"]);
 const allowsDecimalStock = (unit) => decimalStockUnits.has(String(unit || "").trim().toLocaleLowerCase("uz-UZ"));
@@ -45,6 +58,8 @@ export default function Products({ onNavigate }) {
     } catch { return []; }
   });
   const [defectSupplierOpen, setDefectSupplierOpen] = useState(false);
+  const [addProductOpen, setAddProductOpen] = useState(false);
+  const [categoriesOpen, setCategoriesOpen] = useState(false);
   const [defectSupplierQuery, setDefectSupplierQuery] = useState("");
 
   /* =====================================================
@@ -171,17 +186,17 @@ export default function Products({ onNavigate }) {
         p.id,
         p.sku,
         p.name,
+        p.shortName,
         p.category,
         p.country,
         p.supplierName,
         countryByBrand[p.brand],
       ];
 
-      return searchableValues.some((value) =>
-        String(value ?? "").trim().toLocaleLowerCase("uz").startsWith(q)
-      );
+      return smartMatch(q, searchableValues);
     })
     .sort((a, b) =>
+      (searchInput.trim() ? smartSearchScore(searchInput, [b.name, b.sku, b.id, b.category, b.brand]) - smartSearchScore(searchInput, [a.name, a.sku, a.id, a.category, a.brand]) : 0) ||
       String(a.name ?? "").localeCompare(String(b.name ?? ""), "uz", {
         sensitivity: "base",
       })
@@ -191,8 +206,7 @@ export default function Products({ onNavigate }) {
     const query = defectSupplierQuery.trim().toLocaleLowerCase("uz-UZ");
     if (!query) return true;
     const supplierProducts = productList.filter((product) => String(product.supplierId) === String(supplier.id) || String(product.supplierName || "").toLocaleLowerCase("uz-UZ") === String(supplier.name || "").toLocaleLowerCase("uz-UZ"));
-    return [supplier.id, supplier.name, supplier.phone, supplier.address, ...supplierProducts.flatMap((product) => [product.id, product.sku, product.name, product.category, product.brand])]
-      .some((value) => String(value ?? "").toLocaleLowerCase("uz-UZ").includes(query));
+    return smartMatch(query, supplier.id, supplier.name, supplier.phone, supplier.address, supplierProducts.flatMap((product) => [product.id, product.sku, product.name, product.shortName, product.category, product.brand]));
   });
 
   /* =====================================================
@@ -434,6 +448,14 @@ export default function Products({ onNavigate }) {
 
           <div className="flex items-center gap-2 products-header-action-buttons">
 
+          <button type="button" onClick={() => setAddProductOpen(true)} className="btn-primary text-sm cursor-pointer">
+            <Plus size={14} />{tx("Mahsulot qo'shish")}
+          </button>
+
+          <button type="button" onClick={() => setCategoriesOpen(true)} className="btn-ghost text-sm cursor-pointer">
+            <Tags size={14} />{tx("Kategoriyalar")}
+          </button>
+
           <button
             type="button"
             onClick={() => { setDefectSupplierQuery(""); setDefectSupplierOpen(true); }}
@@ -484,7 +506,7 @@ export default function Products({ onNavigate }) {
               "Jami qiymat"
             ),
             value:
-              formatCurrency(productList.reduce((total, product) => total + (Number(product.stock) || 0) * (Number(product.cost) || 0), 0)),
+              formatCurrency(productList.reduce((total, product) => total + productStockValue(product), 0)),
             color:
               "var(--violet)",
           },
@@ -1201,6 +1223,28 @@ export default function Products({ onNavigate }) {
           DELETE MODAL
           ENDI PORTAL EMAS
       ================================================= */}
+
+      <AddProductModal
+        open={addProductOpen}
+        onClose={() => setAddProductOpen(false)}
+        products={productList}
+        suppliers={suppliers}
+        onSave={(next, saved, updatedExisting) => {
+          saveProducts(next);
+          setProductList(next);
+          success(updatedExisting ? "Mahsulot qoldig'i yangilandi" : "Yangi mahsulot qo'shildi!", saved.name);
+        }}
+      />
+      <CategoryManagerModal
+        open={categoriesOpen}
+        onClose={() => setCategoriesOpen(false)}
+        products={productList}
+        onApply={(next, category, count) => {
+          try { saveProducts(next); } catch { error("Saqlanmadi", "Qayta urinib ko'ring."); return; }
+          setProductList(next);
+          success("Kategoriya berildi", `${count} ta mahsulot → ${category}`);
+        }}
+      />
 
       {defectSupplierOpen && modalRoot && createPortal(
         <div className="motion-overlay" onClick={() => setDefectSupplierOpen(false)} style={{ position: "absolute", inset: 0, zIndex: 210, pointerEvents: "auto", background: "rgba(15,23,42,.76)", backdropFilter: "blur(9px)", WebkitBackdropFilter: "blur(9px)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>

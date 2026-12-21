@@ -63,7 +63,7 @@
 }
 
 .products-primary-btn {
-  background: var(--brand, #2563eb);
+  background: var(--brand, var(--primary));
   color: #ffffff;
 }
 
@@ -102,8 +102,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--soft-primary, #eff6ff);
-  color: var(--brand, #2563eb);
+  background: var(--soft-primary, var(--primary-light));
+  color: var(--brand, var(--primary));
 }
 
 .product-stat-card span {
@@ -159,7 +159,7 @@
 }
 
 .products-search input:focus {
-  border-color: var(--brand, #2563eb);
+  border-color: var(--brand, var(--primary));
 }
 
 .products-category-select {
@@ -311,8 +311,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--soft-primary, #eff6ff);
-  color: var(--brand, #2563eb);
+  background: var(--soft-primary, var(--primary-light));
+  color: var(--brand, var(--primary));
 }
 
 .product-name {
@@ -398,8 +398,8 @@
 }
 
 .product-action-btn:hover {
-  color: var(--brand, #2563eb);
-  border-color: var(--brand, #2563eb);
+  color: var(--brand, var(--primary));
+  border-color: var(--brand, var(--primary));
 }
 
 .product-action-btn.delete:hover {
@@ -609,7 +609,7 @@
 }
 
 .products-field input:focus {
-  border-color: var(--brand, #2563eb);
+  border-color: var(--brand, var(--primary));
 }
 
 /* =========================================================
@@ -658,7 +658,7 @@
 .products-save-btn {
   border: 0;
 
-  background: var(--brand, #2563eb);
+  background: var(--brand, var(--primary));
   color: #ffffff;
 }
 

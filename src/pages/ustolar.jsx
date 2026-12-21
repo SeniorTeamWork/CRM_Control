@@ -1,3 +1,4 @@
+import { smartMatch } from "../data/smartSearch";
 import "./ustolarProfile.css";
 import { styles } from './ustolarStyles';
 import { translateText as tx } from "../locales/translateText";
@@ -183,9 +184,7 @@ export default function Ustolar({ profileUsta, setProfileUsta }) {
     const searchText = search.toLowerCase();
 
     const matchesSearch =
-      u.name.toLowerCase().includes(searchText) ||
-      u.specialty.toLowerCase().includes(searchText) ||
-      u.phone.includes(search);
+      smartMatch(searchText, u.name, u.specialty, u.phone);
 
     const matchesStatus =
       filterStatus === "all" ||
@@ -433,8 +432,8 @@ export default function Ustolar({ profileUsta, setProfileUsta }) {
               style={{
                 ...styles.statIcon,
                 background:
-                  "rgba(99, 102, 241, 0.15)",
-                color: "#818cf8",
+                  "rgba(232, 119, 46, 0.15)",
+                color: "#E8772E",
               }}
             >
               <Wrench size={18} />
@@ -519,8 +518,8 @@ export default function Ustolar({ profileUsta, setProfileUsta }) {
               style={{
                 ...styles.statIcon,
                 background:
-                  "rgba(168, 85, 247, 0.15)",
-                color: "#c084fc",
+                  "rgba(232, 119, 46, 0.15)",
+                color: "#E8772E",
               }}
             >
               <Wallet size={18} />
@@ -571,7 +570,7 @@ export default function Ustolar({ profileUsta, setProfileUsta }) {
                 ...styles.filterBtn,
                 background:
                   filterStatus === "all"
-                    ? "#6366f1"
+                    ? "#E8772E"
                     : colors.cardSecondary,
                 color:
                   filterStatus === "all"
@@ -579,7 +578,7 @@ export default function Ustolar({ profileUsta, setProfileUsta }) {
                     : colors.muted,
                 borderColor:
                   filterStatus === "all"
-                    ? "#6366f1"
+                    ? "#E8772E"
                     : colors.borderStrong,
               }}
               onClick={() =>
@@ -1071,7 +1070,7 @@ export default function Ustolar({ profileUsta, setProfileUsta }) {
                   type="submit"
                   style={{
                     ...styles.btnSubmit,
-                    background: "#8b5cf6",
+                    background: "#E8772E",
                   }}
                 >{tx("Bonus qo‘shish")}</button>
               </div>

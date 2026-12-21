@@ -1,3 +1,4 @@
+import { smartMatch } from "../data/smartSearch";
 import { translateText as tx } from "../locales/translateText";
 import { formatCurrency } from "../data/currency";
 import { useLanguage as useUILanguage } from "../context/LanguageContext";
@@ -197,13 +198,7 @@ export default function Employees({ onNavigate }) {
   };
 
   const filtered = employees.filter(
-    (e) =>
-      e.name
-        .toLowerCase()
-        .includes(search.toLowerCase()) ||
-      e.role
-        .toLowerCase()
-        .includes(search.toLowerCase())
+    (e) => smartMatch(search, e.name, e.role, e.phone)
   );
   const employeeMetrics = (employee) => employeeSalesStats[String(employee.id)] || { sales: 0, revenue: 0 };
   const totalSalesCount = employees.reduce((sum, employee) => sum + employeeMetrics(employee).sales, 0);
@@ -242,7 +237,7 @@ export default function Employees({ onNavigate }) {
             background:
               "linear-gradient(135deg,var(--brand),var(--brand-hover))",
             boxShadow:
-              "0 2px 8px rgba(37,99,235,0.25)",
+              "0 2px 8px rgba(232, 119, 46,0.25)",
           }}
         >
           <Plus size={15} />{tx("Xodim qo'shish")}</button>

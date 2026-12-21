@@ -208,3 +208,13 @@
 @media (prefers-reduced-motion: reduce) {
   .additional-pos-spinner { animation: none; }
 }
+
+/* Modal yopishda "tozalash yoki yopish" so'rovi: orqa qism xira, oyna markazda */
+.modal-clear-overlay { position: absolute; inset: 0; z-index: 400; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(15, 23, 42, 0.35); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+.modal-clear-box { width: 100%; max-width: 420px; padding: 22px; border-radius: 18px; background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow-lg); text-align: center; color: var(--text-primary); }
+.modal-clear-icon { width: 46px; height: 46px; margin: 0 auto 10px; border-radius: 14px; display: flex; align-items: center; justify-content: center; background: var(--danger-light, #fef2f2); color: var(--danger, #ef4444); }
+.modal-clear-box h3 { margin: 0 0 6px; font-size: 16px; font-weight: 700; font-family: 'Manrope', sans-serif; }
+.modal-clear-box p { margin: 0 0 16px; font-size: 13px; line-height: 1.5; color: var(--text-muted); }
+.modal-clear-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.modal-clear-actions button { flex: 1 1 auto; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.modal-clear-danger { background: var(--danger, #ef4444) !important; border-color: var(--danger, #ef4444) !important; }

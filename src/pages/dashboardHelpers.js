@@ -1,3 +1,4 @@
+import { saleOverpaidAmount } from "../data/debtPayments";
 export const fmt = (n) => {
   if (n === null || n === undefined) {
     return "0";
@@ -78,7 +79,8 @@ export function buildSalesChart(sales, range, now = new Date(), returns = [], pr
     if (!saleDay || saleDay > today || new Date(sale.createdAt || sale.date) > now) continue;
     const bucket = buckets.get(monthly ? saleDay.slice(0, 7) : saleDay);
     if (!bucket) continue;
-    const revenue = Number(sale.amount ?? sale.netAmount ?? 0);
+    // Ortiqcha olingan pul ham daromadga kiradi (bosh sahifa kartasi bilan bir xil).
+    const revenue = Number(sale.amount ?? sale.netAmount ?? 0) + saleOverpaidAmount(sale);
     const expenses = Number(sale.grossCost ?? sale.netCost ?? 0);
     bucket.revenue += revenue;
     bucket.expenses += expenses;

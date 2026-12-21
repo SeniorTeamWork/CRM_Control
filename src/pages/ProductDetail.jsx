@@ -161,7 +161,7 @@ export default function ProductDetail({ productId, onBack, animateDefectCount = 
     ? "—"
     : `${new Intl.NumberFormat("uz-UZ", { maximumFractionDigits: 2 }).format(profitPercent)}%`;
   const profitColor = profitPercent === null ? "var(--text-muted)" : unitProfit < 0 ? "var(--danger)" : "var(--success)";
-  const now = new Date(), sales = readList("crm_sales"), receipts = readList("crm_supplier_receipts"), customerReturns = readList("crm_returns"), supplierReturns = readList("crm_supplier_returns");
+  const now = new Date(), sales = [...readList("crm_sales"), ...readList("crm_additional_pos_sales")], receipts = readList("crm_supplier_receipts"), customerReturns = readList("crm_returns"), supplierReturns = readList("crm_supplier_returns");
   const productCustomerReturns = customerReturns.filter((item) => item.status === "approved" && String(item.productId) === String(product.id));
   const productSales = sales.map((sale) => {
     const returned = productCustomerReturns.filter((item) => String(item.saleId) === String(sale.id));
@@ -468,6 +468,7 @@ export default function ProductDetail({ productId, onBack, animateDefectCount = 
       ...product,
       ...formValues,
       name: editForm.name.trim(),
+      shortName: String(editForm.shortName ?? product?.shortName ?? "").trim(),
       brand: editForm.brand.trim(),
       sku: editForm.sku.trim(),
       category: editForm.category.trim(),
@@ -480,6 +481,8 @@ export default function ProductDetail({ productId, onBack, animateDefectCount = 
       defectPrice: hasDefectSalePrice ? defectSalePrice : product.defectPrice,
       defects: nextDefects,
     };
+    // Tan narxi qo'lda o'zgartirilsa, oldingi dollar ma'lumoti (kurs, $ summa) endi to'g'ri emas.
+    if (Number(updatedProduct.cost) !== Number(product.cost)) Object.assign(updatedProduct, { costCurrency: "UZS", costUsd: 0, usdRate: 0 });
     try {
       let list = [];
       const saved = getProducts([]);
@@ -1118,6 +1121,7 @@ export default function ProductDetail({ productId, onBack, animateDefectCount = 
       <Modal contentOnly open={isEditOpen} onClose={() => setIsEditOpen(false)} title={tx("Mahsulotni tahrirlash")} subtitle={tx("Mahsulot ma'lumotlarini yangilang")} icon={Package}>
         <div style={{ display: "grid", gap: 14 }}>
           <Field label={tx("Mahsulot nomi")}><input className="input-base" value={editForm.name || ""} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} /></Field>
+          <Field label={tx("Qisqa nomi (qidiruv uchun)")}><input className="input-base" value={editForm.shortName ?? product?.shortName ?? ""} maxLength={60} onChange={(e) => setEditForm({ ...editForm, shortName: e.target.value })} /></Field>
           <div className="grid grid-cols-2 gap-3">
             <Field label={tx("Brend")}><input className="input-base" value={editForm.brand || ""} onChange={(e) => setEditForm({ ...editForm, brand: e.target.value })} /></Field>
             {(() => { const skuChanged = String(editForm.sku ?? "").trim().toLocaleLowerCase("uz-UZ") !== String(product?.sku ?? "").trim().toLocaleLowerCase("uz-UZ"); const skuTaken = skuChanged && findSkuOwner(getProducts([]), { sku: editForm.sku, name: editForm.name, brand: editForm.brand, excludeId: product?.id }); return <Field label={tx("SKU kodi")}><input className="input-base" value={editForm.sku || ""} aria-invalid={Boolean(skuTaken)} style={skuTaken ? { borderColor: "var(--danger)", background: "var(--danger-light)", color: "var(--danger)" } : undefined} onChange={(e) => setEditForm({ ...editForm, sku: e.target.value })} />{skuTaken && <small style={{ display: "block", marginTop: 6, color: "var(--danger)", fontSize: 12 }}>{tx(skuTakenMessage(String(editForm.sku).trim(), skuTaken))}</small>}</Field>; })()}

@@ -1,3 +1,4 @@
+import { smartFilter } from "../data/smartSearch";
 import { translateText as tx } from "../locales/translateText";
 import { useLanguage as useUILanguage } from "../context/LanguageContext";
 import './Topbar.css';
@@ -20,16 +21,24 @@ import {
   PackageX,
   UserRound,
   Trash2,
+  Truck,
+  Wallet,
+  HandCoins,
+  BarChart3,
+  UserCog,
+  ClipboardList,
+  Settings as SettingsIcon,
+  Receipt,
 } from "lucide-react";
 import { useTheme } from "../context/ThemeContext";
 import { useLanguage, languages } from "../context/LanguageContext";
 import { profileInitials, profileName } from "../data/profileStore";
 import { createPortal } from "react-dom";
-import { getCentralBankRateMeta, getCurrencyRateMode, getCurrencySettings, refreshCentralBankUsdRate, saveCurrencySettings, saveManualUsdRate, setCurrencyRateMode } from "../data/currency";
+import { getCentralBankRateMeta, getCurrencyRateMode, getGlobalCurrencySettings, refreshCentralBankUsdRate, saveCurrencySettings, saveManualUsdRate, setCurrencyRateMode } from "../data/currency";
 
 import { formatCurrency } from "../data/currency";
 import { getProducts } from "../supabase/bolimlar/mahsulotlar";
-import { getCustomers } from "../supabase/bolimlar/mijozlar";
+import { ADDITIONAL_CUSTOMERS_KEY, getCustomers } from "../supabase/bolimlar/mijozlar";
 import Modal from "./Modal";
 import { buildNavItems } from "./Sidebar";
 import { canAccess } from "../data/accessStore";
@@ -59,10 +68,10 @@ export default function Topbar({ onNavigate, onSelectSaleSection, onOpen, user, 
   const { lang, setLang, t } = useLanguage();
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const [currency, setCurrency] = useState(getCurrencySettings);
+  const [currency, setCurrency] = useState(getGlobalCurrencySettings);
   const [rateModal, setRateModal] = useState(false);
   const [rateMode, setRateMode] = useState(getCurrencyRateMode);
-  const [rateDraft, setRateDraft] = useState(() => String(getCurrencySettings().usdRate || ""));
+  const [rateDraft, setRateDraft] = useState(() => String(getGlobalCurrencySettings().usdRate || ""));
   const [rateMeta, setRateMeta] = useState(getCentralBankRateMeta);
   const [rateLoading, setRateLoading] = useState(false);
   const [rateError, setRateError] = useState("");
@@ -101,7 +110,7 @@ export default function Topbar({ onNavigate, onSelectSaleSection, onOpen, user, 
   }, []);
 
   useEffect(() => {
-    const updateCurrency = () => setCurrency(getCurrencySettings());
+    const updateCurrency = () => setCurrency(getGlobalCurrencySettings());
     window.addEventListener("crm-currency-change", updateCurrency);
     return () => window.removeEventListener("crm-currency-change", updateCurrency);
   }, []);
@@ -115,7 +124,7 @@ export default function Topbar({ onNavigate, onSelectSaleSection, onOpen, user, 
     try {
       const metadata = await refreshCentralBankUsdRate();
       setRateMeta(metadata);
-      setCurrency(getCurrencySettings());
+      setCurrency(getGlobalCurrencySettings());
     } catch (error) {
       setRateMeta(getCentralBankRateMeta());
       setRateError(error?.message || "Kursni olib bo'lmadi");
@@ -215,24 +224,18 @@ export default function Topbar({ onNavigate, onSelectSaleSection, onOpen, user, 
     try { return getProducts(); } catch { return []; }
   })();
   const savedCustomers = (() => {
-    try { return getCustomers(); } catch { return []; }
+    // Asosiy va qo'shimcha sotuv mijozlari birga qidiriladi.
+    const list = (key) => { try { const value = getCustomers(key); return Array.isArray(value) ? value : []; } catch { return []; } };
+    return [...list(), ...list(ADDITIONAL_CUSTOMERS_KEY).map((c) => ({ ...c, id: `additional-${c.id}` }))];
   })();
   const filteredProducts =
     q.length > 1
-      ? savedProducts
-          .filter(
-            (p) =>
-              p.name.toLowerCase().includes(q) ||
-              p.sku.toLowerCase().includes(q),
-          )
+      ? smartFilter(savedProducts, query, (p) => [p.name, p.shortName, p.sku, p.id, p.brand, p.category])
           .slice(0, 3)
       : [];
   const filteredCustomers =
     q.length > 1
-      ? savedCustomers
-          .filter(
-            (c) => c.name.toLowerCase().includes(q) || c.phone.includes(query),
-          )
+      ? smartFilter(savedCustomers, query, (c) => [c.name, c.phone])
           .slice(0, 3)
       : [];
   const showEmpty =
@@ -242,9 +245,9 @@ export default function Topbar({ onNavigate, onSelectSaleSection, onOpen, user, 
     .filter((item) => item.id && canAccess(user, item.id));
   const availablePages = accessiblePages.filter((item) => !menuPages.has(item.id));
   const defaultSaleSections = [
-    { label: "Qoralama", page: "drafts", icon: FileText, color: "#8b5cf6", bg: "rgba(139,92,246,.10)" },
+    { label: "Qoralama", page: "drafts", icon: FileText, color: "#E8772E", bg: "rgba(232, 119, 46,.10)" },
     { label: "Band qilingan", page: "orders", icon: CalendarClock, color: "#f59e0b", bg: "rgba(245,158,11,.12)" },
-    { label: "Mijoz bor", icon: UserRound, color: "#2563eb", bg: "rgba(37,99,235,.10)" },
+    { label: "Mijoz bor", icon: UserRound, color: "#E8772E", bg: "rgba(232, 119, 46,.10)" },
     { label: "Qaytmalar", page: "sales-returns", icon: RotateCcw, color: "#0f9f82", bg: "rgba(15,159,130,.10)" },
     { label: "Brak", page: "defective-products", icon: PackageX, color: "#e45555", bg: "rgba(228,85,85,.10)" },
     { label: "Yetkazib berish", page: "pending-pickups", icon: CalendarClock, color: "#d28b16", bg: "rgba(210,139,22,.12)" },
@@ -281,33 +284,24 @@ export default function Topbar({ onNavigate, onSelectSaleSection, onOpen, user, 
     setNewSectionPage("");
     setAddSectionOpen(false);
   };
+  // Eng ko'p kerak bo'ladigan bo'limlar; foydalanuvchiga ruxsat berilmaganlari ko'rinmaydi.
   const quickActions = [
-    {
-      icon: ShoppingCart,
-      label: t("topbar.newSale", "Yangi sotuv"),
-      page: "sales-new",
-    },
-    {
-      icon: Package,
-      label: t("topbar.addProduct", "Mahsulot qo'shish"),
-      page: "products-all",
-    },
-    {
-      icon: Users,
-      label: t("topbar.addCustomer", "Mijoz qo'shish"),
-      page: "customers-all",
-    },
-    {
-      icon: Building2,
-      label: t("topbar.stockIn", "Omborga kirim"),
-      page: "inventory",
-    },
-    {
-      icon: Zap,
-      label: t("topbar.dashboard", "Dashboard"),
-      page: "dashboard",
-    },
-  ];
+    { icon: ShoppingCart, label: t("topbar.newSale", "Yangi sotuv"), page: "sales-new" },
+    { icon: Receipt, label: "Barcha sotuvlar", page: "sales-all" },
+    { icon: Package, label: t("topbar.addProduct", "Mahsulot qo'shish"), page: "products-all" },
+    { icon: Users, label: t("topbar.addCustomer", "Mijoz qo'shish"), page: "customers-all" },
+    { icon: Truck, label: "Ta'minotchilar", page: "suppliers" },
+    { icon: ClipboardList, label: "Band qilinganlar", page: "orders" },
+    { icon: RotateCcw, label: "Qaytmalar", page: "sales-returns" },
+    { icon: PackageX, label: "Brak mahsulotlar", page: "defective-products" },
+    { icon: Wallet, label: "Moliya — Daromad", page: "finance-revenue" },
+    { icon: HandCoins, label: "Qarzdorlik", page: "finance-debt" },
+    { icon: Building2, label: "Biz qarzdor", page: "finance-payables" },
+    { icon: BarChart3, label: "Hisobotlar", page: "reports" },
+    { icon: UserCog, label: "Xodimlar", page: "employees" },
+    { icon: SettingsIcon, label: "Sozlamalar", page: "settings" },
+    { icon: Zap, label: t("topbar.dashboard", "Bosh sahifa"), page: "dashboard" },
+  ].filter((action) => canAccess(user, action.page));
 
   return (
     <>
@@ -428,9 +422,9 @@ export default function Topbar({ onNavigate, onSelectSaleSection, onOpen, user, 
             title={tx(t("topbar.newSale", "Yangi sotuv"))}
             className="quick-sale-btn flex items-center justify-center w-9 h-9 rounded-xl transition-all hover:opacity-90 active:scale-95 shrink-0"
             style={{
-              background: "rgba(139,92,246,.10)",
-              border: "1px solid rgba(139,92,246,.10)",
-              color: "#8b5cf6",
+              background: "rgba(232, 119, 46,.10)",
+              border: "1px solid rgba(232, 119, 46,.10)",
+              color: "#E8772E",
             }}
           >
             <FileText size={18} strokeWidth={2} aria-hidden="true" />
@@ -604,12 +598,13 @@ export default function Topbar({ onNavigate, onSelectSaleSection, onOpen, user, 
               >{tx("Esc")}</kbd>
             </div>
 
-            <div className="max-h-80 overflow-y-auto p-2">
+            <div className="max-h-[26rem] overflow-y-auto p-2">
               {!query && (
                 <div className="px-3 py-2">
                   <p className="text-xs font-semibold mb-2" style={{ color: "var(--text-faint)" }}>
                     {tx(t("topbar.quickActions", "TEZKOR AMALLAR"))}
                   </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-2">
                   {quickActions.map((a) => (
                     <button
                       key={a.page}
@@ -627,6 +622,7 @@ export default function Topbar({ onNavigate, onSelectSaleSection, onOpen, user, 
                       {tx(a.label)}
                     </button>
                   ))}
+                  </div>
                 </div>
               )}
 

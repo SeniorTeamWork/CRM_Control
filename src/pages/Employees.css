@@ -223,7 +223,7 @@
   .hover\:bg-blue-50\/20:hover {
     background-color: color-mix(
       in srgb,
-      oklch(97% 0.014 254.604) 20%,
+      var(--primary-light) 20%,
       transparent
     );
   }

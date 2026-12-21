@@ -1,3 +1,4 @@
+import { smartMatch } from "../data/smartSearch";
 // Mijoz profili: "To'lovlar tarixi" va "Umumiy tarix" bo'limlari, hamda "Umumiy qarzni yopish" oynasi.
 // Barcha harakatlar (xarid, qaytarish, har qanday to'lov) bitta ro'yxatda; qatorni bosganda tafsiloti ochiladi.
 import { useState } from "react";
@@ -7,6 +8,7 @@ import ReceivingCardSelect from "../components/ReceivingCardSelect";
 import { translateText as tx } from "../locales/translateText";
 import { formatCurrency, moneyInputValue, toBaseMoney } from "../data/currency";
 import { formatCardNumber } from "../data/directorCards";
+import { saleOverpaidAmount } from "../data/debtPayments";
 
 const money = (value) => formatCurrency(value);
 const num = (value) => Math.max(0, Number(value) || 0);
@@ -28,7 +30,7 @@ export function buildCustomerHistory({ sales = [], payments = [], returns = [] }
     const items = Array.isArray(sale.items) ? sale.items : [];
     const quantity = items.reduce((sum, item) => sum + num(item.qty ?? item.quantity), 0);
     events.push({ id: `sale-${sale.id}`, kind: "sale", group: "goods", date: sale.createdAt || sale.date, amount: num(sale.amount), direction: "neutral", title: "Xarid qilindi", subtitle: `${saleLabel(sale)} · ${items.length || num(sale.products)} ${tx("xil")}${quantity ? ` · ${quantity.toLocaleString("uz-UZ")} ${tx("dona")}` : ""}`, sale });
-    if (num(sale.initialPaidAmount) > 0) events.push({ id: `sale-pay-${sale.id}`, kind: "sale-payment", group: "payment", date: sale.createdAt || sale.date, amount: num(sale.initialPaidAmount), direction: "in", title: "Xarid paytida to'landi", subtitle: `${saleLabel(sale)} · ${methodText({ receivingCard: sale.receivingCard, cardLast4: sale.cardLast4, method: sale.payment })}`, sale });
+    if (num(sale.initialPaidAmount) > 0) events.push({ id: `sale-pay-${sale.id}`, kind: "sale-payment", group: "payment", date: sale.createdAt || sale.date, amount: num(sale.initialPaidAmount), direction: "in", title: "Xarid paytida to'landi", subtitle: `${saleLabel(sale)} · ${methodText({ receivingCard: sale.receivingCard, cardLast4: sale.cardLast4, method: sale.payment })}${saleOverpaidAmount(sale) > 0 ? ` · ${tx("Ortiqcha to'lov")}: ${money(saleOverpaidAmount(sale))}` : ""}`, sale });
   });
   payments.forEach((payment) => {
     const sale = sales.find((item) => String(item.id) === String(payment.saleId)) || null;
@@ -78,7 +80,7 @@ export function CustomerHistoryTab({ mode, events, allPayments = [], onOpenSale 
     if (filter === "in" || filter === "out") { if (event.direction !== filter) return false; }
     else if (filter === "payment") { if (event.group !== "payment") return false; }
     else if (filter !== "all" && event.kind !== filter) return false;
-    return !terms || [tx(event.title), event.subtitle, event.sale?.id, event.sale?.displayId].some((value) => String(value || "").toLocaleLowerCase("uz-UZ").includes(terms));
+    return !terms || smartMatch(terms, tx(event.title), event.subtitle, event.sale?.id, event.sale?.displayId);
   });
   const sum = (predicate) => base.filter(predicate).reduce((total, event) => total + event.amount, 0);
   const cards = mode === "payments"
@@ -124,7 +126,7 @@ function HistoryDetail({ event, allPayments, close, openSale }) {
   if (event.kind === "sale") {
     const items = Array.isArray(sale.items) ? sale.items : [];
     body = <>
-      <Rows rows={[["Xarid", saleLabel(sale)], ["Sana", dateTime(sale.createdAt || sale.date)], ["Jami summa", money(sale.amount)], ["To'langan", money(sale.paidAmount), "var(--success)"], ["Qolgan qarz", money(sale.debtBalance), num(sale.debtBalance) > 0 ? "var(--danger)" : undefined], sale.debtDueDate && num(sale.debtBalance) > 0 && ["Qarz muddati", String(sale.debtDueDate)]]}/>
+      <Rows rows={[["Xarid", saleLabel(sale)], ["Sana", dateTime(sale.createdAt || sale.date)], ["Jami summa", money(sale.amount)], ["To'langan", money(sale.paidAmount), "var(--success)"], saleOverpaidAmount(sale) > 0 && ["Ortiqcha to'lov", money(saleOverpaidAmount(sale)), "var(--success)"], ["Qolgan qarz", money(sale.debtBalance), num(sale.debtBalance) > 0 ? "var(--danger)" : undefined], sale.debtDueDate && num(sale.debtBalance) > 0 && ["Qarz muddati", String(sale.debtDueDate)]]}/>
       {items.length > 0 && <section><h4 className="font-semibold text-sm mb-2">{tx("Olingan tovarlar")}</h4><div className="space-y-1">{items.map((item, index) => <div key={`${item.id}-${index}`} className="flex justify-between gap-3 p-2 rounded-lg text-xs" style={{ background: "var(--surface-2)" }}><span style={{ overflowWrap: "anywhere" }}>{index + 1}. <b>{item.name}</b> · {num(item.qty ?? item.quantity).toLocaleString("uz-UZ")} {tx("dona")} × {money(item.price)}{num(item.usdRate) > 0 && <span style={{ color: "var(--text-muted)" }}> · 1$ = {num(item.usdRate).toLocaleString("ru-RU")}</span>}</span><b>{money(item.total ?? num(item.qty) * num(item.price))}</b></div>)}</div></section>}
       <SalePayments sale={sale} allPayments={allPayments}/>
     </>;
