@@ -56,7 +56,7 @@ export default function Login({ onLogin, tenantId, tenantInvite }) {
   if (recovering) return <PasswordRecovery tenantId={tenantId} tenantInvite={tenantInvite} onBack={() => setRecovering(false)} onComplete={onLogin} />;
   return (
     <div
-      className="min-h-screen flex"
+      className="login-page min-h-screen flex"
       style={{
         background: "var(--bg)",
       }}

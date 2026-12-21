@@ -355,3 +355,30 @@
 .mt-6 {
   margin-top: calc(var(--spacing) * 6);
 }
+
+/* Kirish sahifasi doim och rangda: tungi rejim faqat CRM ichida ishlaydi. */
+[data-theme="dark"] .login-page {
+  color-scheme: light;
+  --primary: #E8772E;
+  --primary-rgb: 232, 119, 46;
+  --primary-hover: #C2601F;
+  --primary-soft: #FBE3D1;
+  --primary-light: #FDF1E8;
+  --primary-border: #F5C9A6;
+  --brand: var(--primary);
+  --brand-hover: var(--primary-hover);
+  --brand-light: var(--primary-light);
+  --brand-border: var(--primary-border);
+  --violet: var(--primary);
+  --bg: #f5f7fb;
+  --surface: #ffffff;
+  --surface-2: #f8faff;
+  --input-bg: #f6f8fc;
+  --border: #e3e8f1;
+  --border-subtle: #edf1f7;
+  --text-primary: #111827;
+  --text-secondary: #374151;
+  --text-muted: #6b7280;
+  --text-faint: #9ca3af;
+  --danger: #ef4444;
+}
