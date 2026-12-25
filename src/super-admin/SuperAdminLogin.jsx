@@ -15,7 +15,9 @@ export default function SuperAdminLogin({ onLogin }) {
   const [login, setLogin] = useState(""); const [password, setPassword] = useState(""); const [busy, setBusy] = useState(false);
   const [visible, setVisible] = useState(false); const [error, setError] = useState("");
   const lock = useLoginLock(LOGIN_SCOPES.superAdmin);
-  const locked = Boolean(existing) && lock.locked;
+  // VAQTINCHA O'CHIRILGAN: xato paroldan keyingi taymer (blok). Qaytarish uchun pastdagi qatorni ochib, "const locked = false;" ni o'chiring.
+  // const locked = Boolean(existing) && lock.locked;
+  const locked = false;
   const submit = async (event) => {
     event.preventDefault();
     if (locked || busy || setupBlocked) return;

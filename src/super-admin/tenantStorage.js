@@ -89,7 +89,8 @@ export async function createAdminAccount(login, password) {
 
 export async function loginAdmin(login, password) {
   const normalized = login.trim().toLowerCase();
-  assertNotLocked("super-admin");
+  // VAQTINCHA O'CHIRILGAN: xato paroldan keyingi taymer (blok). Qaytarish uchun pastdagi qatorni oching (SuperAdminLogin.jsx dagini ham).
+  // assertNotLocked("super-admin");
   const data = readAdminData();
   let account = data.account;
   if (!account || account.login !== normalized) { recordFailure("super-admin"); throw new Error("Login yoki parol noto'g'ri."); }

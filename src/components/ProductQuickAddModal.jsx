@@ -236,13 +236,13 @@ export default function ProductQuickAddModal({ product, suppliers, quantity, onQ
   const grandTotal = mainSaleTotal + defectSaleTotal;
   // Foyda: tanlangan yaroqli va braklar bo'yicha sotuv summasi − tan narxi; foiz sotuv summasiga nisbatan (marja).
   const unitProfit = salePriceValue - unitCost;
-  // Miqdor hali kiritilmagan bo'lsa (0 / bo'sh), hisob-kitob 1 dona bo'yicha ko'rsatiladi — ustama va foiz darhol ishlaydi.
+  // Miqdor hali kiritilmagan bo'lsa (0 / bo'sh), hisob-kitob 1 dona bo'yicha ko'rsatiladi — narx va foiz darhol ishlaydi.
   const calcQuantity = mainQuantity > 0 ? mainQuantity : selectedDefectQuantity > 0 ? 0 : 1;
   const calcSaleTotal = calcQuantity * salePriceValue + defectSaleTotal;
   const totalCost = calcQuantity * unitCost + defectCostTotal;
   const saleProfit = calcSaleTotal - totalCost;
   const saleMargin = calcSaleTotal > 0 ? (saleProfit / calcSaleTotal) * 100 : 0;
-  // Yaroqli tovar narxi tan narxidan past yoki umumiy foyda manfiy — ustama va foiz maydonlari qizil bo'ladi.
+  // Yaroqli tovar narxi tan narxidan past yoki umumiy foyda manfiy — foiz maydoni qizil bo'ladi.
   const belowCost = unitProfit < 0 || saleProfit < 0;
   const totalCount = mainQuantity + selectedDefectQuantity;
   // Foiz kiritilsa, yaroqli tovar sotuv narxi shunday qo'yiladiki, umumiy foyda sotuv summasining shu foizi bo'lsin:
@@ -315,10 +315,10 @@ export default function ProductQuickAddModal({ product, suppliers, quantity, onQ
 
           <div className="pq-grid">
             <div className="pq-cell">
-              <label htmlFor="pq-markup">{tx("Ustiga qo'yilgan narx")}</label>
-              {/* Bir donaga tan narxi ustiga qancha qo'yilgan; o'zgartirilsa sotuv narxi = tan narxi + shu summa. */}
-              <MoneyField money={money} id="pq-markup" allowNegative className={belowCost ? "is-loss" : ""} value={unitProfit} invalid={belowCost} onChange={(value) => setSalePrice(value === "" ? (unitCost > 0 ? unitCost : "") : Math.max(0, unitCost + Number(value)))} ariaLabel={tx("Ustiga qo'yilgan narx")} />
-              {unitCost <= 0 ? <small>{tx("Tan narxi kiritilmagan")}</small> : unitProfit < 0 ? <small className="is-danger">{tx("Tan narxidan past")}</small> : null}
+              <label htmlFor="pq-sale-price">{tx("Sotuv narxi")}</label>
+              {/* Bir donasining sotuv narxi: sotuvchi tan narxidan arzon ham, qimmat ham yozishi mumkin. Faqat shu sotuvga ta'sir qiladi. */}
+              <MoneyField money={money} id="pq-sale-price" className={unitProfit < 0 ? "is-loss" : ""} value={salePrice} invalid={unitProfit < 0} onChange={setSalePrice} ariaLabel={tx("Sotuv narxi")} />
+              {unitCost <= 0 ? <small>{tx("Tan narxi kiritilmagan")}</small> : salePriceValue > 0 && unitProfit < 0 ? <small className="is-danger">{tx("Tan narxidan past")}: {money.fmt(unitProfit)}</small> : null}
             </div>
             {/* Shu sotuvdan daromad: tan narxisiz, sotuv narxining necha foizi foyda. */}
             <div className="pq-cell">

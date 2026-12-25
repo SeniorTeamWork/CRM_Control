@@ -109,6 +109,7 @@ export default function Orders({ currentUser, onNavigate, onBackButtonVisibility
         customerName: order.customerName,
         customerPhone: order.customerPhone,
         globalDiscount: order.globalDiscount,
+        customTotal: order.customTotal,
         deliveryAddress: order.deliveryAddress,
         addresses: order.addresses,
         selectedAddressId: order.selectedAddressId,

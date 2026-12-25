@@ -2,13 +2,14 @@
 // Tugma bosilganda varaq darhol printerga yuboriladi. Narxlar joriy mijoz oynasining valyutasida (UZS yoki USD).
 import { formatCurrency, getCurrencySettings, toDisplayMoney } from "./currency";
 import { a4SafeFileName, exportA4 } from "../utils/a4Document";
+import { cartTotals } from "./cartTotals";
 
 const phoneText = (value) => {
   const digits = String(value || "").replace(/\D/g, "").replace(/^998/, "");
   return digits.length === 9 ? `+998 ${digits.replace(/(\d{2})(\d{3})(\d{2})(\d{2})/, "$1 $2 $3 $4")}` : "";
 };
 
-function cartListSpec({ title, phone, items, globalDiscount = 0 }) {
+function cartListSpec({ title, phone, items, globalDiscount = 0, customTotal = null }) {
   const usd = getCurrencySettings().code === "USD";
   let total = 0;
   const rows = items.map((item, index) => {
@@ -18,7 +19,7 @@ function cartListSpec({ title, phone, items, globalDiscount = 0 }) {
     total += sum;
     return [index + 1, item.name, item.unit || "dona", Number(item.qty || 0), price, sum];
   });
-  const discount = Math.min(100, Math.max(0, Number(globalDiscount) || 0));
+  const totals = cartTotals(items, globalDiscount, customTotal);
   return {
     title: "Tanlangan tovarlar ro'yxati",
     date: new Date(),
@@ -34,8 +35,9 @@ function cartListSpec({ title, phone, items, globalDiscount = 0 }) {
     rows,
     footer: ["", `Jami: ${items.length} xil tovar`, "", items.reduce((sum, item) => sum + Number(item.qty || 0), 0), "", total],
     summary: [
-      discount > 0 && { label: `Chegirma ${discount}%`, value: -(total * discount) / 100 },
-      { label: "To'lanadigan summa", value: total * (1 - discount / 100), tone: "grand" },
+      totals.discountAmount > 0 && { label: totals.discountPercent > 0 ? `Chegirma ${totals.discountPercent}%` : "Chegirma", value: -totals.discountAmount },
+      totals.markupAmount > 0 && { label: "Qo'shimcha", value: totals.markupAmount },
+      { label: "To'lanadigan summa", value: totals.total, tone: "grand" },
     ],
     money: formatCurrency,
     excelMoney: (value) => toDisplayMoney(value),

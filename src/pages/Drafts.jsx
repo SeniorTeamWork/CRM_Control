@@ -6,6 +6,7 @@ import { useLanguage } from "../context/LanguageContext";
 import ConfirmDialog from "../components/ConfirmDialog";
 import { useToast } from "../context/ToastContext";
 import { deleteSaleDraft, readSavedSaleDrafts, requestSaleDraftResume } from "../data/savedSaleDrafts";
+import { cartTotals } from "../data/cartTotals";
 import { groupProductLines, uniqueProductCount } from "../data/productCounts";
 import { formatCurrency } from "../data/currency";
 import PosWorkspace from "./PosWorkspace";
@@ -62,10 +63,7 @@ export default function Drafts({ onBack, onNavigate }) {
     }
     setSaleMode(true);
   };
-  const saleDraftTotal = draft => {
-    const subtotal = (draft.cart || []).reduce((sum, item) => sum + Number(item.price || 0) * Number(item.qty || 0) * (1 - Number(item.discount || 0) / 100), 0);
-    return subtotal * (1 - Math.min(100, Math.max(0, Number(draft.globalDiscount || 0))) / 100);
-  };
+  const saleDraftTotal = draft => cartTotals(draft.cart, draft.globalDiscount, draft.customTotal).total;
   const returnToList = () => {
     if (editor.title.trim() || editor.body.trim()) save({ preventDefault() {} });
     else setEditor(null);

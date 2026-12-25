@@ -43,6 +43,7 @@ import LocalUsdRateDialog from "../components/LocalUsdRateDialog";
 import BrandMark from "../components/BrandMark";
 import { getSaleA4AutoPrint, printSaleA4, setSaleA4AutoPrint } from "../data/saleA4";
 import { printCartSheet } from "../data/cartPrint";
+import { cartTotals, makeCustomTotal } from "../data/cartTotals";
 import { uniqueProductCount } from "../data/productCounts";
 import { defectReservationKey, readOrders, removeOrder, reservedQuantitiesByCondition as readReservedQuantitiesByCondition } from "../data/ordersStore";
 import { deleteSaleDraft } from "../data/savedSaleDrafts";
@@ -279,6 +280,8 @@ export default function POS({ saleCurrency = null, tabUsdRate = 0, onSaleCurrenc
 
   const [globalDiscount, setGlobalDiscount] =
     useState(() => Number(draftData.globalDiscount) || 0);
+  // Sotuvchi "To'lov" summasini bosib o'zi yozgan yakuniy narx (null — savatchadan hisoblanadi).
+  const [customTotal, setCustomTotal] = useState(() => draftData.customTotal || null);
   useEffect(() => {
     if (previousDefectModeRef.current === isDefectSale) return;
     previousDefectModeRef.current = isDefectSale;
@@ -349,13 +352,13 @@ export default function POS({ saleCurrency = null, tabUsdRate = 0, onSaleCurrenc
         removeData(draftKey);
       } else {
         setData(draftKey, {
-          cart, globalDiscount, customerName, customerPhone,
+          cart, globalDiscount, customTotal, customerName, customerPhone,
           deliveryAddress, addresses, deliveryDate, selectedAddressId, addressConfirmed,
           sourceOrderId: activeReservationOrderId,
         });
       }
     } catch { /* The sale can still be completed if browser storage is full. */ }
-  },[cart, globalDiscount, customerName, customerPhone, deliveryAddress,
+  },[cart, globalDiscount, customTotal, customerName, customerPhone, deliveryAddress,
     addresses, deliveryDate, selectedAddressId, addressConfirmed, paymentComplete, draftKey, orderMode, activeReservationOrderId]);
 
   useEffect(() => { onDraftChange?.({ customerName, customerPhone, count: cartProductCount }); }, [customerName, customerPhone, cartProductCount, onDraftChange]);
@@ -751,6 +754,7 @@ export default function POS({ saleCurrency = null, tabUsdRate = 0, onSaleCurrenc
       customerName: customerName.trim(),
       customerPhone: phoneDigits(customerPhone),
       globalDiscount,
+      customTotal: isCustomTotal ? customTotal : null,
       subtotal,
       discountAmount: discountAmt,
       total: Math.round(total),
@@ -809,6 +813,7 @@ export default function POS({ saleCurrency = null, tabUsdRate = 0, onSaleCurrenc
       customerName: customerName.trim(),
       customerPhone,
       globalDiscount,
+      customTotal: isCustomTotal ? customTotal : null,
       deliveryAddress,
       deliveryDate,
       addresses,
@@ -968,24 +973,18 @@ export default function POS({ saleCurrency = null, tabUsdRate = 0, onSaleCurrenc
      TOTALS
   ===================================================== */
 
-  const subtotal = cart.reduce(
-    (sum, c) =>
-      sum +
-      Number(c.price) *
-      Number(c.qty) *
-      (1 -
-        Number(c.discount || 0) / 100),
-    0
-  );
-
-  const discountAmt =
-    subtotal *
-    (Number(globalDiscount) / 100);
-
-  const total = Math.max(
-    0,
-    subtotal - discountAmt
-  );
+  const {
+    subtotal,
+    calculatedTotal,
+    total,
+    isCustom: isCustomTotal,
+    discountPercent,
+    discountAmount: discountAmt,
+    markupAmount,
+  } = cartTotals(cart, globalDiscount, customTotal);
+  // Savatcha yoki chegirma o'zgargan bo'lsa eski qo'lda yozilgan narx qayta tiklanib qolmasin.
+  useEffect(() => { if (customTotal && !isCustomTotal) setCustomTotal(null); }, [customTotal, isCustomTotal]);
+  const changeTotal = (value) => setCustomTotal(makeCustomTotal(value, calculatedTotal));
 
   // Savatchadagi tovarlarning olingan (tan) narxi bo'yicha jami.
   const productById = new Map(productList.map((product) => [String(product.id), product]));
@@ -1001,6 +1000,7 @@ export default function POS({ saleCurrency = null, tabUsdRate = 0, onSaleCurrenc
       title: customerName.trim() || tx("Mijoz"),
       phone: customerPhone,
       globalDiscount: Number(globalDiscount) || 0,
+      customTotal,
       items: cart.map((item) => {
         const product = productById.get(String(item.id));
         return {
@@ -1398,12 +1398,12 @@ export default function POS({ saleCurrency = null, tabUsdRate = 0, onSaleCurrenc
 
       subtotal: Number(subtotal),
 
-      discountPercent:
-        Number(globalDiscount),
+      discountPercent,
 
       discountAmount:
         Number(discountAmt) + anonymousDiscount,
       ...(anonymousDiscount > 0 ? { paymentDiscountAmount: anonymousDiscount } : {}),
+      ...(markupAmount > 0 ? { markupAmount } : {}),
 
       total: saleTotal,
 
@@ -1602,6 +1602,10 @@ export default function POS({ saleCurrency = null, tabUsdRate = 0, onSaleCurrenc
 
     subtotal,
     discountAmt,
+    discountPercent,
+    markupAmount,
+    isCustomTotal,
+    onTotalChange: changeTotal,
     total,
     costTotal,
     onPrintList: printCartList,
@@ -2244,16 +2248,23 @@ export default function POS({ saleCurrency = null, tabUsdRate = 0, onSaleCurrenc
 
                 </div>
 
-                {(completedSale?.discountPercent ?? globalDiscount) > 0 && (
+                {(completedSale?.discountAmount ?? discountAmt) > 0 && (
                   <div className="receipt-summary-row discount">
 
-                    <span>{tx("Chegirma")}{" "}
-                      ({tx(completedSale?.discountPercent ?? globalDiscount)}%)
+                    <span>{tx("Chegirma")}
+                      {(completedSale?.discountPercent ?? discountPercent) > 0 && ` (${completedSale?.discountPercent ?? discountPercent}%)`}
                     </span>
 
                     <strong>
                       -{formatCurrency(completedSale?.discountAmount ?? discountAmt)}</strong>
 
+                  </div>
+                )}
+
+                {(completedSale ? Number(completedSale.markupAmount) || 0 : markupAmount) > 0 && (
+                  <div className="receipt-summary-row">
+                    <span>{tx("Qo'shimcha")}</span>
+                    <strong>+{formatCurrency(completedSale ? completedSale.markupAmount : markupAmount)}</strong>
                   </div>
                 )}
 

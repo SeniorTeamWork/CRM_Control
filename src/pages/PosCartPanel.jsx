@@ -17,12 +17,69 @@ import {
   FiMapPin,
   FiCreditCard,
   FiPrinter,
+  FiEdit2,
+  FiRotateCcw,
 } from "react-icons/fi";
 import { addressPhoneDigits } from './posHelpers';
 import { PosPaymentPanel } from './PosPaymentPanel';
 
-import { formatCurrency } from "../data/currency";
+import { currencyLabel, formatCurrency, getCurrencySettings, moneyInputValue, toBaseMoney } from "../data/currency";
 import { uniqueProductCount } from "../data/productCounts";
+
+// "To'lov" summasi: ustiga bosilsa inputga aylanadi. Enter yoki tashqariga bosish — saqlaydi, Esc — bekor qiladi.
+function EditableTotal({ total, onChange, disabled }) {
+  const [text, setText] = useState(null);
+  const initialText = useRef("");
+  const cancelled = useRef(false);
+  if (text === null) {
+    return (
+      <button
+        type="button"
+        className="total-price pos-total-edit"
+        disabled={disabled}
+        title={tx("Narxni o'zgartirish")}
+        aria-label={`${tx("Narxni o'zgartirish")}: ${formatCurrency(total)}`}
+        onClick={() => {
+          cancelled.current = false;
+          initialText.current = moneyInputValue(total, true);
+          setText(initialText.current);
+        }}
+      >
+        <FiEdit2 size={13} aria-hidden="true" />{formatCurrency(total)}
+      </button>
+    );
+  }
+  const change = (value) => {
+    const clean = value.replace(/[^\d.]/g, "");
+    const [whole, ...rest] = clean.split(".");
+    const grouped = whole.replace(/^0+(?=\d)/, "").slice(0, 12).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+    setText(getCurrencySettings().code === "USD" && rest.length ? `${grouped || "0"}.${rest.join("").slice(0, 2)}` : grouped);
+  };
+  const finish = () => {
+    if (!cancelled.current && text !== initialText.current) onChange(toBaseMoney(text));
+    setText(null);
+  };
+  return (
+    <span className="pos-total-input">
+      <input
+        type="text"
+        inputMode="decimal"
+        autoFocus
+        aria-label={tx("Sotuv narxi")}
+        value={text}
+        onFocus={(event) => event.target.select()}
+        onChange={(event) => change(event.target.value)}
+        onBlur={finish}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") event.currentTarget.blur();
+          if (event.key === "Escape") { event.stopPropagation(); cancelled.current = true; event.currentTarget.blur(); }
+        }}
+      />
+      <span>{tx(currencyLabel())}</span>
+    </span>
+  );
+}
+
 export function CartPanelContent({
   cart,
   reservationMode = false,
@@ -57,6 +114,10 @@ export function CartPanelContent({
   setGlobalDiscount,
   subtotal,
   discountAmt,
+  discountPercent = 0,
+  markupAmount = 0,
+  isCustomTotal = false,
+  onTotalChange,
   total,
   handleCheckout,
   costTotal = 0,
@@ -611,13 +672,20 @@ export function CartPanelContent({
               {formatCurrency(subtotal)}</span>
           </div>
 
-          {globalDiscount > 0 && (
+          {discountAmt > 0 && (
             <div className="summary-row discount">
-              <span>{tx("Chegirma (")}{tx(globalDiscount)}%)
+              <span>{discountPercent > 0 ? <>{tx("Chegirma (")}{discountPercent}%)</> : tx("Chegirma")}
               </span>
 
               <span>
                 -{formatCurrency(discountAmt)}</span>
+            </div>
+          )}
+
+          {markupAmount > 0 && (
+            <div className="summary-row markup">
+              <span>{tx("Qo'shimcha")}</span>
+              <span>+{formatCurrency(markupAmount)}</span>
             </div>
           )}
 
@@ -627,10 +695,13 @@ export function CartPanelContent({
           </div>
 
           <div className="summary-row total">
-            <span>{tx("To'lov")}</span>
+            <span className="pos-total-label">{tx("To'lov")}
+              {isCustomTotal && <button type="button" className="pos-total-reset" onClick={() => onTotalChange?.(null)} title={tx("Asl narxga qaytarish")} aria-label={tx("Asl narxga qaytarish")}><FiRotateCcw size={13} /></button>}
+            </span>
 
-            <span className="total-price">
-              {formatCurrency(total)}</span>
+            {onTotalChange
+              ? <EditableTotal total={total} onChange={onTotalChange} disabled={cart.length === 0} />
+              : <span className="total-price">{formatCurrency(total)}</span>}
           </div>
           {Number(previouslyPaidAmount) > 0 && <>
             <div className="summary-row">

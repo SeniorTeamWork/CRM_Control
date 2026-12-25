@@ -4213,3 +4213,15 @@ html[data-theme="dark"] .pos-container.pos-split-layout .pos-product-defects { b
 .receipt-action-a4:hover { background: rgba(var(--primary-rgb, 232, 119, 46), 0.16); }
 .receipt-action-a4:active { transform: scale(.98); }
 @media print { .receipt-auto-a4 { display: none !important; } }
+
+/* "To'lov" summasini bosib o'zgartirish */
+.summary-row.markup { color: #16a34a; }
+.pos-total-label { display: inline-flex; align-items: center; gap: 6px; }
+.pos-total-reset { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: var(--text-secondary, #64748b); cursor: pointer; }
+.pos-total-reset:hover { background: var(--surface-2, #f1f5f9); color: var(--primary); }
+.pos-total-edit { display: inline-flex; align-items: center; gap: 7px; min-height: 32px; margin-right: -8px; padding: 2px 8px; border: 1px dashed transparent; border-radius: 8px; background: transparent; font: inherit; cursor: pointer; }
+.pos-total-edit:hover:not(:disabled), .pos-total-edit:focus-visible { border-color: var(--primary); }
+.pos-total-edit:disabled { cursor: default; }
+.pos-total-edit:disabled svg { display: none; }
+.pos-total-input { display: inline-flex; align-items: center; gap: 6px; min-width: 0; min-height: 32px; margin-right: -8px; padding: 2px 8px; border: 1px solid var(--primary); border-radius: 8px; color: var(--primary); }
+.pos-total-input input { width: 130px; min-width: 0; padding: 0; border: 0; outline: 0; background: transparent; color: inherit; font: inherit; text-align: right; }

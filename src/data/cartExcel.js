@@ -1,6 +1,7 @@
 // Band qilingan buyurtma va sotuv qoralamasi — yagona A4 dizaynda (src/utils/a4Document.js).
 // Excel tugmasi faylni yuklaydi va shu zahoti A4 varaqni printerga yuboradi.
 import { a4SafeFileName, exportA4 } from "../utils/a4Document";
+import { cartTotals } from "./cartTotals";
 
 const phoneText = (value) => {
   const digits = String(value || "").replace(/\D/g, "").replace(/^998/, "");
@@ -9,7 +10,7 @@ const phoneText = (value) => {
 const num = (value) => (Number.isFinite(Number(value)) ? Number(value) : 0);
 const isDefect = (item) => Boolean(item.isDefectSale || item.isDefective || item.defectId);
 
-function cartSpec({ title, number, date, customer, phone, items, globalDiscount = 0, extraSummary = [], fileName, sheetName }) {
+function cartSpec({ title, number, date, customer, phone, items, globalDiscount = 0, customTotal = null, extraSummary = [], fileName, sheetName }) {
   let subtotal = 0;
   let qtyTotal = 0;
   const rows = items.map((item, index) => {
@@ -21,8 +22,7 @@ function cartSpec({ title, number, date, customer, phone, items, globalDiscount 
     qtyTotal += qty;
     return [index + 1, `${item.name || "Mahsulot"}${isDefect(item) ? " (brak)" : ""}`, item.measurementUnit || item.unit || "dona", qty, price, discount ? `${discount}%` : "", sum];
   });
-  const discount = Math.min(100, Math.max(0, num(globalDiscount)));
-  const payable = Math.round(subtotal * (1 - discount / 100));
+  const totals = cartTotals(items, globalDiscount, customTotal);
   return {
     title,
     number,
@@ -40,8 +40,9 @@ function cartSpec({ title, number, date, customer, phone, items, globalDiscount 
     rows,
     footer: ["", `Jami: ${items.length} xil tovar`, "", qtyTotal, "", "", subtotal],
     summary: [
-      discount > 0 && { label: `Umumiy chegirma ${discount}%`, value: payable - subtotal },
-      { label: "To'lanadigan summa", value: payable, tone: "grand" },
+      totals.discountAmount > 0 && { label: totals.discountPercent > 0 ? `Umumiy chegirma ${totals.discountPercent}%` : "Chegirma", value: -totals.discountAmount },
+      totals.markupAmount > 0 && { label: "Qo'shimcha", value: totals.markupAmount },
+      { label: "To'lanadigan summa", value: Math.round(totals.total), tone: "grand" },
       ...extraSummary,
     ],
     fileName,
@@ -60,6 +61,8 @@ export function downloadOrderExcel(order) {
     customer: order.customerName,
     phone: order.customerPhone,
     items: order.cart || [],
+    globalDiscount: order.globalDiscount,
+    customTotal: order.customTotal,
     extraSummary: advance > 0 ? [
       { label: `Oldindan to'langan (${order.advancePaymentMethod === "card" ? "karta" : "naqd"})`, value: advance },
       { label: "Qolgan to'lov", value: Math.max(0, total - advance), tone: "debt" },
@@ -79,6 +82,7 @@ export function downloadDraftExcel(draft) {
     phone: draft.customerPhone,
     items: draft.cart || [],
     globalDiscount: draft.globalDiscount,
+    customTotal: draft.customTotal,
     fileName: `Qoralama-${a4SafeFileName(draft.customerName || number)}`,
     sheetName: "Qoralama",
   }), { excel: true });

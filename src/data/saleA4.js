@@ -60,6 +60,7 @@ export function saleA4Spec(sale, { companyName, payment, title = "Sotuv hujjati"
     footer: ["", `Jami: ${items.length} xil tovar`, "", qtyTotal, "", subtotal],
     summary: [
       discount > 0 && { label: `Chegirma${num(sale.discountPercent) ? ` (${num(sale.discountPercent)}%)` : ""}`, value: -discount },
+      num(sale.markupAmount) > 0 && { label: "Qo'shimcha", value: num(sale.markupAmount) },
       { label: "Umumiy summa", value: total, tone: "grand" },
       refundAmount > 0 && { label: "Qaytarilgan tovar puli", value: -refundAmount },
       advance > 0 && { label: "Oldindan to'langan", value: advance },
