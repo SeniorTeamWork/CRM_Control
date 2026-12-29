@@ -444,8 +444,8 @@ export default function Suppliers({ onNavigate, section = "suppliers" }) {
     if (!Number.isFinite(defectQuantity) || defectQuantity < 0 || defectQuantity > quantity || (!allowsDecimalUnit(product.measurementUnit) && !Number.isInteger(defectQuantity))) {
       return "Brak miqdori qabul qilingan miqdordan oshmasin va to'g'ri kiritilsin";
     }
-    if (defectQuantity > 0 && (!product.defectReason?.trim() || product.defectUnitPrice === "" || !Number.isFinite(Number(product.defectUnitPrice)) || Number(product.defectUnitPrice) < 0 || product.defectSalePrice === "" || !Number.isFinite(Number(product.defectSalePrice)) || Number(product.defectSalePrice) < 0)) {
-      return "Brak sababi, tan narxi va sotuv narxini kiriting";
+    if (defectQuantity > 0 && (product.defectUnitPrice === "" || !Number.isFinite(Number(product.defectUnitPrice)) || Number(product.defectUnitPrice) < 0 || product.defectSalePrice === "" || !Number.isFinite(Number(product.defectSalePrice)) || Number(product.defectSalePrice) < 0)) {
+      return "Brak tan narxi va sotuv narxini kiriting";
     }
     const skuError = receiptSkuError(product, readList("crm_products"));
     if (skuError) return skuError;

@@ -233,20 +233,23 @@ export default function Ustolar({ profileUsta, setProfileUsta }) {
 
   const handleSave = (e) => {
     e.preventDefault();
+    // Telefon ixtiyoriy: faqat "+998" tursa bo'sh hisoblanadi.
+    const hasPhone = formData.phone.replace(/\D/g, "").length > 3;
+    const phone = hasPhone ? formData.phone : "";
 
     if (
       !formData.name.trim() ||
-      formData.phone.length < 17
+      (hasPhone && formData.phone.length < 17)
     ) {
       showToast(
-        "Iltimos, ism va telefon raqamini to‘liq kiriting!",
+        "Ismni kiriting. Telefon yozilsa, raqam to‘liq bo‘lsin.",
         "error"
       );
       return;
     }
 
     if (editingUsta) {
-      const updatedUsta = { ...formData, id: editingUsta.id, completedWorks: editingUsta.completedWorks, rating: editingUsta.rating };
+      const updatedUsta = { ...formData, phone, id: editingUsta.id, completedWorks: editingUsta.completedWorks, rating: editingUsta.rating };
       setUstolar(ustolar.map((u) => u.id === editingUsta.id ? updatedUsta : u));
       if (profileUsta?.id === updatedUsta.id) setProfileUsta(updatedUsta);
 
@@ -256,6 +259,7 @@ export default function Ustolar({ profileUsta, setProfileUsta }) {
     } else {
       const newUsta = {
         ...formData,
+        phone,
         id: Date.now(),
         completedWorks: 0,
       };
@@ -750,7 +754,6 @@ export default function Ustolar({ profileUsta, setProfileUsta }) {
 
                 <input
                   type="text"
-                  required
                   maxLength="17"
                   placeholder={tx("+998 90 123 45 67")}
                   value={formData.phone}

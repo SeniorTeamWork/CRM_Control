@@ -6,7 +6,7 @@ import { translateText as tx } from "../locales/translateText";
 import { formatCurrency } from "../data/currency";
 import { groupProductLines, uniqueProductCount } from "../data/productCounts";
 import { readOrders, removeOrder, reservedQuantities, saveOrder } from "../data/ordersStore";
-import { requestSaleDraftResume } from "../data/savedSaleDrafts";
+import { resumeOrderAsSale } from "../data/customerReservations";
 import { useToast } from "../context/ToastContext";
 import POS from "./POS";
 import ConfirmDialog from "../components/ConfirmDialog";
@@ -100,23 +100,7 @@ export default function Orders({ currentUser, onNavigate, onBackButtonVisibility
     setDeleting(null);
   };
   const convertToSale = (order) => {
-    const resumed = requestSaleDraftResume({
-      ...order,
-      workspaceKey: "crm_pos_windows",
-      draftKeyPrefix: "crm_pos_draft_",
-      posDraft: {
-        cart: order.cart,
-        customerName: order.customerName,
-        customerPhone: order.customerPhone,
-        globalDiscount: order.globalDiscount,
-        customTotal: order.customTotal,
-        deliveryAddress: order.deliveryAddress,
-        addresses: order.addresses,
-        selectedAddressId: order.selectedAddressId,
-        addressConfirmed: order.addressConfirmed,
-        sourceOrderId: order.id,
-      },
-    });
+    const resumed = resumeOrderAsSale(order);
     if (!resumed) { toast.error("Sotuv oynasi ochilmadi", "Qayta urinib ko‘ring."); return; }
     onNavigate?.("sales-new");
   };

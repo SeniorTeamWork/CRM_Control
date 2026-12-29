@@ -1,0 +1,10 @@
+.pdf-button { display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; gap: 6px; min-height: 38px; padding: 0 14px; border: 1px solid var(--brand); border-radius: 10px; background: var(--brand-light); color: var(--brand); font-size: 13px; font-weight: 700; white-space: nowrap; cursor: pointer; }
+.pdf-button.is-compact { min-height: 34px; padding: 0 9px; border-radius: 9px; font-size: 12px; }
+.pdf-button:hover:not(:disabled) { background: var(--brand); color: #fff; }
+.pdf-button:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.pdf-button:disabled { opacity: .5; cursor: not-allowed; }
+.customer-pdf-bar { display: flex; justify-content: flex-end; padding: 12px 16px; }
+.customer-pdf-row { display: flex; align-items: center; gap: 8px; }
+.customer-pdf-row > :first-child { flex: 1 1 auto; min-width: 0; }
+.customer-purchase-actions .pdf-button { white-space: nowrap; }
+.customer-debt-purchase-row .pdf-button { align-self: center; margin-right: 10px; }

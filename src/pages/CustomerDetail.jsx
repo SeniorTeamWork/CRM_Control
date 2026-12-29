@@ -3,6 +3,12 @@ import { formatCardNumber, resolveReceivingCard } from "../data/directorCards";
 import { returnKeyFor, returnedQuantityFor } from './customerDetailHelpers';
 import { SaleProductList, uniqueSaleProductCount } from './CustomerSaleProducts';
 import { DebtPaymentModal } from './CustomerDebtPaymentModal';
+import PdfButton from "../components/PdfButton";
+import CustomerReservationsTab from "./CustomerReservationsTab";
+import { customerReservations, resumeDraftAsSale, resumeOrderAsSale } from "../data/customerReservations";
+import { readSavedSaleDrafts } from "../data/savedSaleDrafts";
+import { readOrders } from "../data/ordersStore";
+import { customerReturnSpec, customerReturnsListSpec, customerSaleSpec, customerSalesListSpec } from "../data/customerPdf";
 import { CustomerGeneralPayModal, CustomerHistoryTab, buildCustomerHistory } from './CustomerHistory';
 import { translateText as tx } from "../locales/translateText";
 import { useLanguage as useUILanguage } from "../context/LanguageContext";
@@ -145,6 +151,8 @@ export default function CustomerDetail({ customerId, saleCustomer, onBack, onNav
     return groups;
   }, {})).sort((a,b) => new Date(b.date) - new Date(a.date));
   const returnStatusMap = { approved: { label: "Qabul qilindi" }, pending: { label: "Kutilmoqda" }, rejected: { label: "Rad etildi" } };
+  const saleSpec = (sale) => customerSaleSpec(sale, customer, customerReturns);
+  const returnSpec = (record) => customerReturnSpec(record, returnStatusMap[record.status]?.label || "—");
   const exportReturn = (kind) => {
     try {
       const label = returnStatusMap[selectedReturn.status]?.label || "—";
@@ -231,6 +239,7 @@ export default function CustomerDetail({ customerId, saleCustomer, onBack, onNav
         >
           <Eye size={17} />
         </button>
+        <PdfButton compact className="customer-debt-pdf" getSpec={() => saleSpec(sale)} />
       </div>
     );
   };
@@ -646,7 +655,16 @@ export default function CustomerDetail({ customerId, saleCustomer, onBack, onNav
       key: "returns",
       label: "Qaytarilgan tovarlar",
     },
+    {
+      key: "reserved",
+      label: "Qoralama / Band qilingan",
+    },
   ];
+  const reservationRows = customerReservations(customer, readSavedSaleDrafts(), readOrders());
+  const openReservation = (row) => {
+    if (!(row.kind === "order" ? resumeOrderAsSale(row.record) : resumeDraftAsSale(row.record))) { error("Sotuv oynasi ochilmadi", "Qayta urinib ko‘ring."); return; }
+    onNavigate?.("sales-new");
+  };
   const customerPaymentRecords = paymentRecords.filter((payment) => profileSales.some((sale) => String(sale.id) === String(payment.saleId)));
 
   return (
@@ -965,7 +983,7 @@ export default function CustomerDetail({ customerId, saleCustomer, onBack, onNav
 
           {/* TAB BAR */}
           <div
-            className="flex items-center gap-1 px-5 py-3"
+            className="flex flex-wrap items-center gap-1 px-5 py-3"
             style={{
               borderBottom:
                 "1px solid var(--border-subtle)",
@@ -991,7 +1009,7 @@ export default function CustomerDetail({ customerId, saleCustomer, onBack, onNav
                   border: "none",
                 }}
               >
-                {tx(item.label)}
+                {tx(item.label)}{item.key === "reserved" && reservationRows.length > 0 ? ` (${reservationRows.length})` : ""}
               </button>
             ))}
           </div>
@@ -1002,6 +1020,7 @@ export default function CustomerDetail({ customerId, saleCustomer, onBack, onNav
             {/* PURCHASES */}
             {tab === "purchases" && (
               <div style={{ overflowX: "auto" }}>
+                <div className="customer-pdf-bar"><PdfButton disabled={!profileSales.length} getSpec={() => customerSalesListSpec(profileSales, customer)} /></div>
                 <table className="w-full">
                   <thead>
                     <tr
@@ -1178,6 +1197,7 @@ export default function CustomerDetail({ customerId, saleCustomer, onBack, onNav
                               >
                                 <Eye size={16} />
                               </button>
+                              <PdfButton compact getSpec={() => saleSpec(s)} />
                             </div>
                           </td>
                         </tr>
@@ -1191,10 +1211,13 @@ export default function CustomerDetail({ customerId, saleCustomer, onBack, onNav
               </div>
             )}
 
+            {tab === "reserved" && <CustomerReservationsTab rows={reservationRows} customer={customer} dateLabel={dateLabel} onOpen={openReservation} />}
+
             {tab === "returns" && (
               <div className="customer-returns-panel">
+                {groupedCustomerReturns.length > 0 && <div className="customer-pdf-bar" style={{ padding: 0 }}><PdfButton getSpec={() => customerReturnsListSpec(groupedCustomerReturns, customer)} /></div>}
                 {groupedCustomerReturns.length > 0 ? groupedCustomerReturns.map((record) => (
-                  <button type="button" className="customer-return-card" key={record.id} onClick={() => setSelectedReturn(record)} aria-haspopup="dialog">
+                  <div className="customer-pdf-row" key={record.id}><button type="button" className="customer-return-card" onClick={() => setSelectedReturn(record)} aria-haspopup="dialog">
                     <div className="customer-return-icon"><RotateCcw size={18} /></div>
                     <div className="customer-return-main">
                       <strong>{record.lines[0]?.product}{record.lines.length > 1 ? " …" : ""}</strong>
@@ -1205,7 +1228,7 @@ export default function CustomerDetail({ customerId, saleCustomer, onBack, onNav
                       <strong>{formatCurrency(record.amount)}</strong><span>{dateLabel(record.date)}</span>
                       <small className="customer-return-open">{tx("Tafsilotlarni ko‘rish")} ↗</small>
                     </div>
-                  </button>
+                  </button><PdfButton compact getSpec={() => returnSpec(record)} /></div>
                 )) : (
                   <div className="customer-returns-empty">
                     <RotateCcw size={28} />
@@ -1286,6 +1309,7 @@ export default function CustomerDetail({ customerId, saleCustomer, onBack, onNav
                         {formatCurrency(debtAmount)}</div>
                       </div>
                       <button type="button" className="btn-primary" style={{ marginLeft: "auto" }} onClick={() => setGeneralPayOpen(true)}><CreditCard size={16} />{tx("Umumiy qarzni yopish")}</button>
+                      <PdfButton disabled={!debtSales.length} getSpec={() => customerSalesListSpec(debtSales, customer, { debt: true })} />
                     </div>}
 
                     {activeDebtSale ? (
@@ -1348,6 +1372,7 @@ export default function CustomerDetail({ customerId, saleCustomer, onBack, onNav
                           style={{ background: "var(--success)", cursor: "pointer" }}
                         >
                           <CheckCircle size={15} />{tx("Qarzni to'lash")}</button>
+                        <PdfButton className="w-full" getSpec={() => saleSpec(activeDebtSale)} />
                       </>
                     ) : (
                       <div className="customer-debt-purchases">
@@ -1402,6 +1427,9 @@ export default function CustomerDetail({ customerId, saleCustomer, onBack, onNav
                 mode={tab === "payments" ? "payments" : "all"}
                 events={buildCustomerHistory({ sales: profileSales, payments: customerPaymentRecords, returns: groupedCustomerReturns })}
                 allPayments={customerPaymentRecords}
+                customer={customer}
+                saleSpec={saleSpec}
+                returnSpec={returnSpec}
                 onOpenSale={(sale) => { setDebtDetailSaleId(null); setPurchaseDetailSaleId(sale.id); setTab("purchases"); }}
               />
             )}

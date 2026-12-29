@@ -10,7 +10,7 @@ import Modal from "../components/Modal";
 import { translateText as tx } from "../locales/translateText";
 import { useLanguage as useUILanguage } from "../context/LanguageContext";
 import './Returns.css';
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Search, RotateCcw, AlertCircle, CheckCircle, X, PackagePlus, Printer, FileText, Download } from "lucide-react";
 import { useToast } from "../context/ToastContext";
@@ -19,6 +19,7 @@ import DateRangeFilter, { matchesDateRange } from "../components/DateRangeFilter
 import { formatCurrency } from "../data/currency";
 import { uniqueProductCount } from "../data/productCounts";
 import { readPosSales } from "../data/debtPayments";
+import { applyCustomerReturn, returnableLines } from "../data/customerReturn";
 import { getProducts, saveProducts } from "../supabase/bolimlar/mahsulotlar";
 import { getCustomers, saveCustomers } from "../supabase/bolimlar/mijozlar";
 import { ADDITIONAL_SALES_KEY, SALES_KEY, getReturns, getSales, saveReturns, saveSales } from "../supabase/bolimlar/sotuvlar";
@@ -42,7 +43,6 @@ const statusMap = {
 
 const normalizeText = (value) => String(value ?? "").trim().toLocaleLowerCase("uz-UZ");
 const capitalizeName = (value) => String(value ?? "").replace(/\s+/g, " ").trim().split(" ").map((part) => part ? part[0].toLocaleUpperCase("uz-UZ") + part.slice(1).toLocaleLowerCase("uz-UZ") : "").join(" ");
-const saleTotal = (sale) => Number(sale?.total ?? sale?.amount ?? (sale?.items || []).reduce((sum, item) => sum + Number(item.price || 0) * Number(item.qty ?? item.quantity ?? 0), 0));
 const formatSaleDate = (value) => { const date = new Date(value); return Number.isNaN(date.getTime()) ? "Sana ko'rsatilmagan" : date.toLocaleString("uz-UZ", { day: "2-digit", month: "2-digit", timeZone: "Asia/Tashkent", year: "numeric", hour: "2-digit", minute: "2-digit" }); };
 const readReturns = () => {
   try {
@@ -76,13 +76,12 @@ export default function Returns() {
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [showModal, setShowModal] = useState(false);
-  const [salesForReturn] = useState(() => readPosSales());
-  const [productsForReturn] = useState(() => { try { const value = getProducts(); return Array.isArray(value) ? value : []; } catch { return []; } });
+  const [salesForReturn, setSalesForReturn] = useState(() => readPosSales());
+  const readProducts = () => { try { const value = getProducts(); return Array.isArray(value) ? value : []; } catch { return []; } };
+  const [productsForReturn, setProductsForReturn] = useState(readProducts);
   const [returnLookup, setReturnLookup] = useState("");
-  const [selectedSale, setSelectedSale] = useState(null);
+  const [productLookup, setProductLookup] = useState("");
   const [historyCustomer, setHistoryCustomer] = useState(null);
-  const [pendingSale, setPendingSale] = useState(null);
-  const [returnCustomer, setReturnCustomer] = useState("");
   const [returnQuantities, setReturnQuantities] = useState({});
   const [confirmingReturn, setConfirmingReturn] = useState(false);
   const [reason, setReason] = useState("");
@@ -91,14 +90,14 @@ export default function Returns() {
   const animationTimer = useRef(null);
   const animationSound = useRef(null);
   useEffect(() => () => { clearTimeout(animationTimer.current); animationSound.current?.pause(); }, []);
-  useEffect(() => { setReturnError(""); }, [selectedSale, pendingSale, reason, returnQuantities, showModal]);
+  useEffect(() => { setReturnError(""); }, [historyCustomer, reason, returnQuantities, showModal]);
 
   const groupedReturns = [...returnsList.reduce((groups, line) => {
     const id = String(line.groupId || line.id);
     const group = groups.get(id) || { ...line, id, lines: [], amount: 0 };
     group.lines.push(line); group.amount += Number(line.amount || 0);
     group.product = group.lines.map(item => item.product).join(", ");
-    group.reason = [...new Set(group.lines.map(item => item.reason))].join("; ");
+    group.reason = [...new Set(group.lines.map(item => item.reason).filter(Boolean))].join("; ");
     group.status = group.lines.some(item => item.status === "pending") ? "pending" : group.lines.every(item => item.status === "approved") ? "approved" : "rejected";
     groups.set(id, group); return groups;
   }, new Map()).values()];
@@ -122,149 +121,76 @@ export default function Returns() {
     .sort((a, b) => new Date(b.date || b.createdAt || 0) - new Date(a.date || a.createdAt || 0)) : [];
   const customerKey = sale => sale.customerId != null ? "id:" + sale.customerId : normalizeText(sale.customer || sale.customerName || "Mijoz") + "|" + normalizeText(sale.customerPhone);
   const customerChoices = [...new Map(saleSuggestions.map(sale => [customerKey(sale), sale])).values()];
-  const customerPurchases = historyCustomer ? salesForReturn.filter(sale => customerKey(sale) === customerKey(historyCustomer)).sort((a,b) => new Date(b.createdAt || b.date || 0) - new Date(a.createdAt || a.date || 0)) : [];
-  const chooseCustomer = sale => { setHistoryCustomer(sale); setPendingSale(null); setSelectedSale(null); setReturnQuantities({}); setReason(""); setConfirmingReturn(false); };
-  const getItemKey = (item, index) => `${item.id ?? item.name ?? "item"}-${index}`;
-  const returnLines = (selectedSale?.items || []).map((item, index) => {
-    const itemId = String(item.id ?? "");
-    const saleId = String(selectedSale.id ?? selectedSale.receiptNumber ?? "");
-    const returnedQty = returnsList.filter((entry) => entry.status !== "rejected" && String(entry.saleId) === saleId && (!entry.sourceSalesKey || entry.sourceSalesKey === selectedSale.sourceSalesKey) && (itemId ? String(entry.productId ?? "") === itemId : normalizeText(entry.product) === normalizeText(item.name))).reduce((sum, entry) => sum + Number(entry.quantity || 0), 0);
-    const available = Math.max(0, Number(item.qty ?? item.quantity ?? 0) - returnedQty);
-    const product = productsForReturn.find((entry) => String(entry.id) === itemId);
-    const itemQuantity = Number(item.qty ?? item.quantity ?? 0);
-    const baseUnitPrice = Number(item.price ?? (itemQuantity > 0 && item.total != null ? Number(item.total) / itemQuantity : product?.price) ?? 0);
-    const grossItemsTotal = (selectedSale?.items || []).reduce((sum, line) => sum + Number(line.price || 0) * Number(line.qty ?? line.quantity ?? 0), 0);
-    const saleAmount = Number(selectedSale?.amount ?? selectedSale?.total ?? grossItemsTotal);
-    const unitPrice = Math.round(baseUnitPrice * (grossItemsTotal > 0 ? saleAmount / grossItemsTotal : 1));
-    const key = getItemKey(item, index);
-    const saved = returnQuantities[key];
-    const quantities = saved && typeof saved === "object"
-      ? { goodQuantity: Number(saved.goodQuantity || 0), defectiveQuantity: Number(saved.defectiveQuantity || 0) }
-      : { goodQuantity: Number(saved || 0), defectiveQuantity: 0 };
-    return { item, index, key, available, returnedQuantity: returnedQty, unitPrice, ...quantities, quantity: quantities.goodQuantity + quantities.defectiveQuantity };
+  const chooseCustomer = sale => { setHistoryCustomer(sale); setReturnLookup(capitalizeName(sale.customer || sale.customerName || "Mijoz")); setProductLookup(""); setReturnQuantities({}); setReason(""); setConfirmingReturn(false); };
+  // Tanlangan mijozning barcha xaridlaridagi tovarlar bitta ro'yxatda: bir vaqtda bir nechtasini belgilab qaytarish mumkin.
+  const customerLines = useMemo(() => historyCustomer
+    ? salesForReturn.filter(sale => customerKey(sale) === customerKey(historyCustomer))
+      .sort((a, b) => new Date(b.createdAt || b.date || 0) - new Date(a.createdAt || a.date || 0))
+      .flatMap(sale => returnableLines(sale, returnsList, productsForReturn, SALES_KEY))
+    : [], [historyCustomer, salesForReturn, returnsList, productsForReturn]);
+  const productQuery = normalizeText(productLookup);
+  const productChoices = customerLines.filter(line => line.available > 0 && (!productQuery || smartMatch(productQuery, line.item.name, line.item.category, line.saleId, saleNumbers[line.saleId])));
+  const pickedLines = customerLines.filter(line => returnQuantities[line.key]).map(line => {
+    const { goodQuantity, defectiveQuantity } = returnQuantities[line.key];
+    return { ...line, goodQuantity, defectiveQuantity, quantity: goodQuantity + defectiveQuantity };
   });
-  const selectedLines = returnLines.filter((line) => line.quantity > 0);
+  const selectedLines = pickedLines.filter((line) => line.quantity > 0);
   const selectedProductCount = uniqueProductCount(selectedLines.map((line) => line.item));
   const returnTotal = selectedLines.reduce((sum, line) => sum + line.quantity * line.unitPrice, 0);
-  const selectedSaleTotal = saleTotal(selectedSale);
-
-  const chooseReturnSale = (sale) => {
-    const customerName = capitalizeName(sale.customer || sale.customerName || "");
-    setSelectedSale(sale);
-    setReturnCustomer(customerName);
-    setReturnLookup(`${customerName} · ${saleNumbers[String(sale.id)] || sale.id || sale.receiptNumber || ""}`);
-    setReturnQuantities({});
+  const toggleLine = (line) => {
     setConfirmingReturn(false);
+    setReturnQuantities((previous) => {
+      const next = { ...previous };
+      if (next[line.key]) delete next[line.key]; else next[line.key] = { goodQuantity: 0, defectiveQuantity: 0 };
+      return next;
+    });
+  };
+  const changeQuantity = (line, field, value) => {
+    const other = field === "goodQuantity" ? line.defectiveQuantity : line.goodQuantity;
+    const quantity = Math.min(Math.max(0, line.available - other), Math.max(0, Math.floor(Number(value) || 0)));
+    setConfirmingReturn(false);
+    setReturnQuantities((previous) => ({ ...previous, [line.key]: { ...previous[line.key], [field]: quantity } }));
   };
 
+  const openReturnModal = () => { setSalesForReturn(readPosSales()); setProductsForReturn(readProducts()); setShowModal(true); };
   const closeReturnModal = () => {
     setShowModal(false);
-    setHistoryCustomer(null); setPendingSale(null);
-    setReturnLookup(""); setSelectedSale(null); setReturnCustomer("");
+    setHistoryCustomer(null); setReturnLookup(""); setProductLookup("");
     setReturnQuantities({}); setReason(""); setConfirmingReturn(false);
   };
 
   const requestReturnConfirmation = () => {
-    if (!selectedLines.length) {
-      setReturnError("Hali qaytariladigan mahsulot tanlanmagan. Iltimos, kerakli mahsulotning qaytarish sonini kiriting.");
-      return;
-    }
-    if (!reason) { setReturnError("Qaytarish sababini tanlang. Shundan keyin qaytarishni tasdiqlashingiz mumkin."); return; }
+    if (!pickedLines.length) { setReturnError("Hali qaytariladigan mahsulot tanlanmagan. Ro'yxatdan kerakli mahsulotlarni belgilang."); return; }
+    const empty = pickedLines.find((line) => line.quantity <= 0);
+    if (empty) { setReturnError(`${empty.item.name || "Mahsulot"}: nechta qaytarilganini yozing yoki uni ro'yxatdan olib tashlang.`); return; }
     setReturnError(""); setConfirmingReturn(true);
   };
   const saveReturn = () => {
-    if (!selectedSale || !selectedLines.length || !reason) return;
-    const groupId = nextDocumentNumber(returnsList, "returns");
-    const createdAt = new Date().toISOString();
-    let updated;
+    if (!selectedLines.length) return;
+    const customerName = capitalizeName(historyCustomer.customer || historyCustomer.customerName || "Mijoz");
+    let result;
     try {
-      const currentProducts = getProducts();
-      if (!Array.isArray(currentProducts)) throw new Error("Ombor ma’lumoti topilmadi.");
-      const stockProductByLine = new Map(selectedLines.map((line) => {
-        const id = String(line.item.id ?? "");
-        const byId = id ? currentProducts.find(product => String(product.id) === id) : null;
-        const sameName = currentProducts.filter(product => normalizeText(product.name) === normalizeText(line.item.name));
-        const product = byId || (sameName.length === 1 ? sameName[0] : null);
-        if (!product) throw new Error(`Mahsulot omborda topilmadi: ${line.item.name || "Mahsulot"}`);
-        return [line.index, product];
-      }));
-      const additions = selectedLines.map(({ item, index, quantity, goodQuantity, defectiveQuantity, returnedQuantity, unitPrice }) => {
-        const stockProduct = stockProductByLine.get(index);
-        return {
-          id: `${groupId}-${index + 1}`, groupId, saleId: String(selectedSale.id ?? selectedSale.receiptNumber), sourceSalesKey: selectedSale.sourceSalesKey || SALES_KEY,
-          productId: stockProduct.id, customer: capitalizeName(returnCustomer), product: item.name || stockProduct.name || "Mahsulot",
-          quantity, goodQuantity, defectiveQuantity, unitPrice, amount: quantity * unitPrice, reason, status: "approved", date: createdAt,
-          category: item.category || item.categoryName || stockProduct.category || "",
-          unitCost: Number(stockProduct.cost ?? item.cost ?? 0),
-          customerPhone: selectedSale.customerPhone || selectedSale.phone || "",
-          returnKey: `${selectedSale.id ?? selectedSale.receiptNumber}:${item.id ?? "item"}:${index}`,
-          purchaseDate: selectedSale.date || "", deliveryAddress: item.deliveryAddress || selectedSale.deliveryAddress || "",
-        };
+      const products = getProducts();
+      if (!Array.isArray(products)) throw new Error("Ombor ma’lumoti topilmadi.");
+      let customers = null;
+      try { customers = getCustomers(); } catch { /* Mijoz jamlanmasi bo'lmasa ham qaytarish saqlanadi. */ }
+      const salesKeys = [...new Set(selectedLines.map((line) => line.salesKey))];
+      result = applyCustomerReturn({
+        lines: selectedLines, reason, customerName, createdAt: new Date().toISOString(), products, returns: returnsList, customers,
+        salesByKey: Object.fromEntries(salesKeys.map((key) => [key, getSales(key)])),
+        nextId: (records) => nextDocumentNumber(records, "returns"),
       });
-      updated = [...additions, ...returnsList];
-      const returnGroups = selectedLines.reduce((groups, line) => {
-        const id = String(stockProductByLine.get(line.index).id);
-        const group = groups.get(id) || { goodQuantity: 0, defectiveQuantity: 0, defects: [] };
-        group.goodQuantity += line.goodQuantity;
-        group.defectiveQuantity += line.defectiveQuantity;
-        if (line.defectiveQuantity > 0) group.defects.push({ id: `customer-return-${groupId}-${line.index}`, product: line.item.name, category: line.item.category || "", quantity: line.defectiveQuantity, reason: `Mijoz qaytargan: ${reason}`, status: "Brak", unitPrice: line.unitPrice, total: line.defectiveQuantity * line.unitPrice, date: createdAt, sourceReturnId: `${groupId}-${line.index + 1}` });
-        groups.set(id, group);
-        return groups;
-      }, new Map());
-      const products = currentProducts.map(product => {
-        const group = returnGroups.get(String(product.id));
-        if (!group) return product;
-        const stock = Math.max(0, Number(product.stock || 0));
-        const defectRows = Array.isArray(product.defects) ? product.defects : [];
-        const recordedDefects = defectRows.reduce((sum, defect) => sum + Number(defect.quantity || 0), 0);
-        const defectiveStock = Math.min(stock, Math.max(Number(product.defectiveStock || 0), recordedDefects));
-        const nextStock = stock + group.goodQuantity + group.defectiveQuantity;
-        const nextDefective = defectiveStock + group.defectiveQuantity;
-        const sellable = nextStock - nextDefective;
-        return { ...product, stock: nextStock, stockIn: Number(product.stockIn || 0) + group.goodQuantity + group.defectiveQuantity, defectiveStock: nextDefective, defects: group.defects.length ? [...defectRows, ...group.defects] : product.defects, status: sellable <= 0 ? "out" : sellable < Number(product.minStock || product.minimumStock || 10) ? "low" : "active" };
-      });
-      const sourceSalesKey = selectedSale.sourceSalesKey || SALES_KEY;
-      const currentSales = getSales(sourceSalesKey);
-      if (!Array.isArray(currentSales) || !currentSales.some(sale => String(sale.id ?? sale.receiptNumber) === String(selectedSale.id ?? selectedSale.receiptNumber))) throw new Error("Qaytarilayotgan savdo topilmadi.");
-      {
-        const sales = currentSales.map(sale => String(sale.id ?? sale.receiptNumber) !== String(selectedSale.id ?? selectedSale.receiptNumber) ? sale : {
-          ...sale,
-          items: (sale.items || []).map((item, index) => {
-            const line = selectedLines.find(entry => entry.index === index && String(entry.item.id ?? "") === String(item.id ?? ""));
-            return line ? { ...item, returnedQuantity: line.returnedQuantity + line.quantity, returned: line.returnedQuantity + line.quantity >= Number(item.qty ?? item.quantity ?? 0), returnedAt: createdAt } : item;
-          }),
-        });
-        saveSales(sales, sourceSalesKey);
-      }
-      saveProducts(products);
-      saveReturns(updated);
-      try {
-        const customers = getCustomers();
-        if (Array.isArray(customers)) {
-          const previousReturnAmount = returnsList.filter(entry => entry.status === "approved" && String(entry.saleId) === String(selectedSale.id ?? selectedSale.receiptNumber) && (!entry.sourceSalesKey || entry.sourceSalesKey === sourceSalesKey)).reduce((sum, entry) => sum + Number(entry.amount || 0), 0);
-          const saleDebt = Number(selectedSale.debtBalance ?? Math.max(0, saleTotal(selectedSale) - Number(selectedSale.paidAmount || 0)));
-          const debtReduction = Math.min(Math.max(0, saleDebt - previousReturnAmount), returnTotal);
-          saveCustomers(customers.map(customer => {
-            const sameId = selectedSale.customerId != null && String(customer.id) === String(selectedSale.customerId);
-            const sameName = normalizeText(customer.name) === normalizeText(returnCustomer)
-              && (!selectedSale.customerPhone || normalizeText(customer.phone).replace(/\D/g, "") === normalizeText(selectedSale.customerPhone).replace(/\D/g, ""));
-            const matchesCustomer = selectedSale.customerId != null ? sameId : sameName;
-            return matchesCustomer ? {
-              ...customer,
-              spent: Math.max(0, Number(customer.spent || 0) - returnTotal),
-              debt: Math.max(0, Number(customer.debt || 0) - debtReduction),
-              status: Number(customer.debt || 0) - debtReduction > 0 ? customer.status : customer.status === "debtor" ? "active" : customer.status,
-            } : customer;
-          }));
-        }
-      } catch { /* Sales and return history remain the source of truth when a legacy customer summary is unavailable. */ }
+      salesKeys.forEach((key) => saveSales(result.salesByKey[key], key));
+      saveProducts(result.products);
+      saveReturns(result.returns);
+      if (Array.isArray(result.customers)) { try { saveCustomers(result.customers); } catch { /* Sotuv va qaytarish tarixi asosiy manba bo'lib qoladi. */ } }
       window.dispatchEvent(new Event("crm-products-updated"));
       window.dispatchEvent(new Event("crm-returns-updated"));
     }
     catch (cause) { setReturnError(cause?.message || "Qaytarish saqlanmadi. Iltimos, qayta urinib ko‘ring."); return; }
-    setReturnsList(updated);
+    setReturnsList(result.returns);
     const quantity = selectedLines.reduce((sum, line) => sum + line.quantity, 0);
-    setReturnAnimation({ amount: returnTotal, title: capitalizeName(returnCustomer) + ": " + selectedProductCount + " xil, " + quantity + " ta mahsulot qaytarish uchun rasmiylashtirildi" });
+    setReturnAnimation({ amount: returnTotal, title: customerName + ": " + selectedProductCount + " xil, " + quantity + " ta mahsulot qaytarish uchun rasmiylashtirildi" });
     animationSound.current?.pause();
     const sound = new Audio(checkSound); animationSound.current = sound; sound.play().catch(() => {});
     clearTimeout(animationTimer.current);
@@ -293,7 +219,7 @@ export default function Returns() {
           <p className="text-sm mt-0.5 text-muted-color">{tx("Qaytarilgan tovarlar va refund so'rovlari")}</p>
         </div>
         <button
-          onClick={showModal ? closeReturnModal : () => setShowModal(true)}
+          onClick={showModal ? closeReturnModal : openReturnModal}
           className="btn-primary returns-add-button"
           aria-label={tx(showModal ? "Yopish" : "Tovarni qaytarish")}
           title={tx(showModal ? "Yopish" : "Tovarni qaytarish")}
@@ -339,7 +265,7 @@ export default function Returns() {
         ))}
       </div>
 
-      {showModal && createPortal(<div className="crm-content-modal"><section className={`returns-create-panel modal-card${!selectedSale && lookupQuery ? " has-sale-choices" : ""}`}>
+      {showModal && createPortal(<div className="crm-content-modal"><section className={`returns-create-panel modal-card`}>
               <div className="flex items-center justify-between mb-5">
                 <div>
                   <h2 className="font-display font-bold text-lg text-primary-color">{tx("Qaytarish qo'shish")}</h2>
@@ -353,31 +279,38 @@ export default function Returns() {
                 </button>
               </div>
               <div className="space-y-4">
-                <div style={{ position: "relative" }}>
-                  <label className="block text-xs font-semibold mb-1.5 text-secondary-color">{tx("Mijoz ismi yoki sotuv ID")}</label>
-                  <input value={returnLookup} onChange={(event) => { setReturnLookup(capitalizeName(event.target.value)); setHistoryCustomer(null); setPendingSale(null); setSelectedSale(null); setReturnQuantities({}); setConfirmingReturn(false); }} placeholder={tx("Ism yoki ID yozing...")} className="input-base" autoComplete="off" />
-                  {!selectedSale && !historyCustomer && lookupQuery && <div className="returns-sale-choices">{customerChoices.length ? customerChoices.map((sale) => <button type="button" key={customerKey(sale)} onClick={() => chooseCustomer(sale)}><span><b>{capitalizeName(sale.customer || sale.customerName || "Mijoz")}</b><small>{sale.customerPhone || tx("Xaridlar tarixini ko‘rish")}</small></span><span><b>{salesForReturn.filter(entry => customerKey(entry) === customerKey(sale)).length} {tx("ta xarid")}</b><small>{tx("Tanlash")}</small></span></button>) : <p>{tx("Bu mijoz bo'yicha savdo topilmadi")}</p>}</div>}
+                <div>
+                  <label htmlFor="return-customer" className="block text-xs font-semibold mb-1.5 text-secondary-color">1. {tx("Mijoz ismi yoki sotuv ID")}</label>
+                  <input id="return-customer" autoFocus value={returnLookup} onChange={(event) => { setReturnLookup(capitalizeName(event.target.value)); setHistoryCustomer(null); setProductLookup(""); setReturnQuantities({}); setConfirmingReturn(false); }} placeholder={tx("Ism yoki ID yozing...")} className="input-base" autoComplete="off" />
+                  {!historyCustomer && lookupQuery && <div className="returns-sale-choices">{customerChoices.length ? customerChoices.map((sale) => <button type="button" key={customerKey(sale)} onClick={() => chooseCustomer(sale)}><span><b>{capitalizeName(sale.customer || sale.customerName || "Mijoz")}</b><small>{sale.customerPhone || tx("Xaridlar tarixini ko‘rish")}</small></span><span><b>{salesForReturn.filter(entry => customerKey(entry) === customerKey(sale)).length} {tx("ta xarid")}</b><small>{tx("Tanlash")}</small></span></button>) : <p>{tx("Bu mijoz bo'yicha savdo topilmadi")}</p>}</div>}
                 </div>
-
-                {historyCustomer && !selectedSale && <div className="returns-history"><div className="returns-history-heading"><div><b>{capitalizeName(historyCustomer.customer || historyCustomer.customerName || "Mijoz")}</b><small>{customerPurchases.length} {tx("ta xarid · Qaytariladigan xaridni tanlang")}</small></div><button className="btn-ghost" onClick={() => { setHistoryCustomer(null); setPendingSale(null); }}>{tx("Mijozni almashtirish")}</button></div><div className="returns-sale-choices">{customerPurchases.map((sale, index) => <button type="button" key={String(sale.id || sale.receiptNumber) + index} aria-pressed={pendingSale === sale} onClick={() => setPendingSale(sale)}><span><b>{formatSaleDate(sale.createdAt || sale.date || sale.formattedDate)}</b><small>{tx("Sotuv")}: {saleNumbers[String(sale.id)] || sale.id || sale.receiptNumber}</small></span><span><b>{formatCurrency(saleTotal(sale))}</b><small>{uniqueProductCount(sale.items, sale.products)} {tx("xil mahsulot")}</small></span></button>)}</div></div>}
-                {selectedSale && <>
-                  <div className="returns-selected-sale"><span><b>{capitalizeName(returnCustomer)}</b><small>{saleNumbers[String(selectedSale.id)] || selectedSale.id || selectedSale.receiptNumber} · {formatSaleDate(selectedSale.date || selectedSale.createdAt || selectedSale.formattedDate)}</small></span><span><small>{tx("Savdo jami")}</small><b>{formatCurrency(selectedSaleTotal)}</b></span></div>
+                <div>
+                  <label htmlFor="return-products" className="block text-xs font-semibold mb-1.5 text-secondary-color">2. {tx("Mahsulotlar (bir nechtasini belgilash mumkin)")}</label>
+                  <input id="return-products" value={productLookup} disabled={!historyCustomer} onChange={(event) => setProductLookup(event.target.value)} placeholder={tx(historyCustomer ? "Mahsulot nomini yozing yoki ro'yxatdan belgilang..." : "Avval mijozni tanlang")} className="input-base" autoComplete="off" />
+                  {historyCustomer && <div className="returns-sale-choices returns-product-choices" role="group" aria-label={tx("Sotuvdagi mahsulotlar")}>
+                    {productChoices.map((line) => <label key={line.key}>
+                      <input type="checkbox" checked={Boolean(returnQuantities[line.key])} onChange={() => toggleLine(line)} />
+                      <span><b>{line.item.name || tx("Mahsulot")}{line.item.isDefectSale ? ` (${tx("brak")})` : ""}</b><small>{saleNumbers[line.saleId] || line.saleId} · {formatSaleDate(line.sale.createdAt || line.sale.date || line.sale.formattedDate)}</small></span>
+                      <span><b>{line.available.toLocaleString("uz-UZ")} {tx("dona")}</b><small>{formatCurrency(line.unitPrice)}</small></span>
+                    </label>)}
+                    {!productChoices.length && <p>{tx(productQuery ? "Bunday mahsulot topilmadi" : "Bu mijozda qaytariladigan mahsulot qolmagan")}</p>}
+                  </div>}
+                </div>
+                {pickedLines.length > 0 && <>
                   <div className="returns-products-section">
-                    <div className="text-xs font-semibold text-secondary-color">{tx("Qaytariladigan mahsulotlar")} · {returnLines.length} {tx("xil")}</div>
-                    <div className="returns-products-scroll" role="region" aria-label={tx("Sotuvdagi mahsulotlar")} tabIndex={0}>
-                    {returnLines.map(({ item, key, available, unitPrice, quantity, goodQuantity, defectiveQuantity }) => <div key={key} className="returns-line-row">
-                      <div><b style={{ fontSize: 13 }}>{item.name || tx("Mahsulot")}</b><small style={{ display: "block", color: "var(--text-muted)" }}>{tx("Olingan")}: {Number(item.qty ?? item.quantity ?? 0).toLocaleString("uz-UZ")} {tx("ta")} · {tx("Jami")}: {formatCurrency(Number(item.total ?? unitPrice * Number(item.qty ?? item.quantity ?? 0)))}</small></div>
-                      <label className="returns-quantity-field">{tx("Yaroqli")}<input type="number" min="0" max={Math.max(0, available - defectiveQuantity)} step="1" disabled={!available} value={goodQuantity || ""} onChange={(event) => { const next = Math.min(Math.max(0, available - defectiveQuantity), Math.max(0, Math.floor(Number(event.target.value) || 0))); setReturnQuantities((prev) => ({ ...prev, [key]: { ...(prev[key] && typeof prev[key] === "object" ? prev[key] : { goodQuantity: Number(prev[key] || 0), defectiveQuantity: 0 }), goodQuantity: next } })); setConfirmingReturn(false); }} className="input-base mt-1" placeholder="0" /></label>
-                      <label className="returns-quantity-field">{tx("Brak")}<input type="number" min="0" max={Math.max(0, available - goodQuantity)} step="1" disabled={!available} value={defectiveQuantity || ""} onChange={(event) => { const next = Math.min(Math.max(0, available - goodQuantity), Math.max(0, Math.floor(Number(event.target.value) || 0))); setReturnQuantities((prev) => ({ ...prev, [key]: { ...(prev[key] && typeof prev[key] === "object" ? prev[key] : { goodQuantity: Number(prev[key] || 0), defectiveQuantity: 0 }), defectiveQuantity: next } })); setConfirmingReturn(false); }} className="input-base mt-1" placeholder="0" /></label>
-                      <div style={{ textAlign: "right", fontSize: 12 }}><small style={{ display: "block", color: "var(--text-muted)" }}>{tx("Bir dona narxi")}</small><b>{formatCurrency(unitPrice)}</b></div>
-                      <div style={{ textAlign: "right", fontSize: 12 }}><small style={{ display: "block", color: "var(--text-muted)" }}>{tx("Qaytarish summasi")}</small><b>{formatCurrency(quantity * unitPrice)}</b></div>
+                    <div className="text-xs font-semibold text-secondary-color">{tx("Qaytariladigan mahsulotlar")} · {pickedLines.length}</div>
+                    <div className="returns-products-scroll" role="region" aria-label={tx("Qaytariladigan mahsulotlar")} tabIndex={0}>
+                    {pickedLines.map((line) => <div key={line.key} className="returns-line-row">
+                      <div><b style={{ fontSize: 13 }}>{line.item.name || tx("Mahsulot")}</b><small style={{ display: "block", color: "var(--text-muted)" }}>{tx("Olingan")}: {line.bought.toLocaleString("uz-UZ")} {tx("ta")} · {tx("Mijozda qoladi")}: {(line.available - line.quantity).toLocaleString("uz-UZ")} {tx("ta")}</small><button type="button" className="returns-line-remove" onClick={() => toggleLine(line)}><X size={12} aria-hidden="true"/>{tx("Olib tashlash")}</button></div>
+                      {[["goodQuantity", "Yaroqli", line.available - line.defectiveQuantity], ["defectiveQuantity", "Brak", line.available - line.goodQuantity]].map(([field, label, max]) => <label key={field} className="returns-quantity-field">{tx(label)}<input type="number" min="0" max={max} step="1" value={line[field] || ""} onChange={(event) => changeQuantity(line, field, event.target.value)} className="input-base mt-1" placeholder="0" /></label>)}
+                      <div style={{ textAlign: "right", fontSize: 12 }}><small style={{ display: "block", color: "var(--text-muted)" }}>{tx("Bir dona narxi")}</small><b>{formatCurrency(line.unitPrice)}</b></div>
+                      <div style={{ textAlign: "right", fontSize: 12 }}><small style={{ display: "block", color: "var(--text-muted)" }}>{tx("Qaytarish summasi")}</small><b>{formatCurrency(line.quantity * line.unitPrice)}</b></div>
                     </div>)}
-                    {!returnLines.length && <p className="text-sm text-muted-color">{tx("Bu sotuvda mahsulotlar ro‘yxati saqlanmagan")}</p>}
                     </div>
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold mb-1.5 text-secondary-color">{tx("Sabab")}</label>
-                    <select value={reason} onChange={(e) => { setReason(e.target.value); setConfirmingReturn(false); }} className="input-base">
+                    <label htmlFor="return-reason" className="block text-xs font-semibold mb-1.5 text-secondary-color">{tx("Sabab (ixtiyoriy)")}</label>
+                    <select id="return-reason" value={reason} onChange={(e) => { setReason(e.target.value); setConfirmingReturn(false); }} className="input-base">
                       <option value="">{tx("Sabab tanlang")}</option>
                       {reasonOptions.map((o) => <option key={o} value={o}>{tx(o)}</option>)}
                     </select>
@@ -388,11 +321,10 @@ export default function Returns() {
               </div>
               {returnError && <div className="returns-validation-message" role="alert"><AlertCircle size={18}/><span>{tx(returnError)}</span></div>}
               <div className="flex gap-3 mt-6">
-                {selectedSale && !confirmingReturn && <button className="btn-ghost" onClick={() => { setSelectedSale(null); setReturnQuantities({}); setReason(""); }}>{tx("Xaridlarga qaytish")}</button>}
                 <button onClick={closeReturnModal} className="btn-ghost flex-1">{tx("Bekor qilish")}</button>
-                {!selectedSale ? <button disabled={!pendingSale} className="btn-primary flex-1 justify-center" onClick={() => chooseReturnSale(pendingSale)}><RotateCcw size={14}/>{tx("Qaytarishni tasdiqlash")}</button> : confirmingReturn ? <>
+                {confirmingReturn ? <>
                   <button onClick={() => setConfirmingReturn(false)} className="btn-ghost flex-1">{tx("Ortga")}</button>
-                  <button onClick={saveReturn} disabled={!selectedSale || !selectedLines.length || !reason} className="btn-primary flex-1 justify-center"><CheckCircle size={14} />{tx("Tasdiqlash va saqlash")}</button>
+                  <button onClick={saveReturn} disabled={!selectedLines.length} className="btn-primary flex-1 justify-center"><CheckCircle size={14} />{tx("Tasdiqlash va saqlash")}</button>
                 </> : <button onClick={requestReturnConfirmation} className="btn-primary flex-1 justify-center"><RotateCcw size={14} />{tx("Qaytarishni tasdiqlash")}</button>}
               </div>
       </section></div>, document.getElementById("main-modal-root"))}
@@ -458,7 +390,7 @@ export default function Returns() {
                     {r.lines[0]?.product || r.product}{r.lines.length > 1 && <span aria-label={tx("Qolgan mahsulotlarni tafsilotlarda ko‘ring")} style={{ marginLeft: 4, color: "var(--text-muted)", fontWeight: 700 }}>...</span>}
                   </td>
                   <td className="px-3 py-2.5 text-sm text-muted-color">
-                    {tx(r.reason)}
+                    {r.reason ? tx(r.reason) : "—"}
                   </td>
                   <td className="px-3 py-2.5 text-sm font-semibold text-danger-color">
                     -{formatCurrency(r.amount)}</td>

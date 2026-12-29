@@ -159,7 +159,7 @@ export function SaleProductList({ sale, returnRecords = [], onReturn = () => {} 
                     </div>
                   )}
                   <div className="customer-sale-product-total"><span>{tx("Umumiy summa")}</span><b>{formatCurrency(total)}</b></div>
-                  {returnedAmount > 0 && <span className="customer-sale-product-return-detail">{tx("Qaytarilgan summa")}: − {formatCurrency(returnedAmount)} · {tx("Qaytarilgan miqdor")}: {group.lines.reduce((sum, line) => sum + line.returnedQuantity, 0).toLocaleString("uz-UZ")} {tx("dona")}</span>}
+                  {returnedAmount > 0 && <span className="customer-sale-product-return-detail">{tx("Qaytarilgan summa")}: − {formatCurrency(returnedAmount)} · {tx("Qaytarilgan miqdor")}: {group.lines.reduce((sum, line) => sum + line.returnedQuantity, 0).toLocaleString("uz-UZ")} {tx("dona")} · {tx("Mijozda qoldi")}: {group.lines.reduce((sum, line) => sum + line.remainingQuantity, 0).toLocaleString("uz-UZ")} {tx("dona")}</span>}
                 </div>
               </div>
             );

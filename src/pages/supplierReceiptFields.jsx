@@ -449,7 +449,7 @@ export function ReceiptProductFields({ value, onChange, suggestions = [], catalo
       {simple ? percentField : costField}
       {currencyField("price", "Sotuv narxi (ixtiyoriy)")}
       {!simple && Number(value.defectiveQuantity) > 0 && <>
-        <Field label={tx("Brak sababi *")}><input className="input-base" value={value.defectReason} disabled={disabled} onChange={(event) => update("defectReason", capitalizeStart(event.target.value))} placeholder={tx("Masalan: ekrani singan")} required /></Field>
+        <Field label={tx("Brak sababi (ixtiyoriy)")}><input className="input-base" value={value.defectReason} disabled={disabled} onChange={(event) => update("defectReason", capitalizeStart(event.target.value))} placeholder={tx("Masalan: ekrani singan")} /></Field>
         {currencyField("defectUnitPrice", `${tx("Brak tan narxi")} (1 ${tx(unitLabel(value))}) *`, true)}
         <div className="supplier-form-help" style={{ gridColumn: "1 / -1", marginTop: -8 }}>
           {tx("Brak summasi")}: {moneyText((Number(value.defectiveQuantity) || 0) * moneyValue(value.defectUnitPrice))}
@@ -477,8 +477,8 @@ export const receiptProductError = (product) => {
   if (!Number.isFinite(defectQuantity) || defectQuantity < 0 || defectQuantity > quantity || (!allowsDecimalUnit(product.measurementUnit) && !Number.isInteger(defectQuantity))) {
     return "Brak miqdori qabul qilingan miqdordan oshmasin va to'g'ri kiritilsin";
   }
-  if (defectQuantity > 0 && (!product.defectReason?.trim() || product.defectUnitPrice === "" || !Number.isFinite(Number(product.defectUnitPrice)) || Number(product.defectUnitPrice) < 0 || product.defectSalePrice === "" || !Number.isFinite(Number(product.defectSalePrice)) || Number(product.defectSalePrice) < 0)) {
-    return "Brak sababi, tan narxi va sotuv narxini kiriting";
+  if (defectQuantity > 0 && (product.defectUnitPrice === "" || !Number.isFinite(Number(product.defectUnitPrice)) || Number(product.defectUnitPrice) < 0 || product.defectSalePrice === "" || !Number.isFinite(Number(product.defectSalePrice)) || Number(product.defectSalePrice) < 0)) {
+    return "Brakning tan narxi va sotuv narxini kiriting";
   }
   return "";
 };

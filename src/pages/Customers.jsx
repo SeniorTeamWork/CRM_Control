@@ -187,7 +187,9 @@ export default function Customers({ filter, onNavigate }) {
       error("Ismni tekshiring", "Ism va familiyada harflardan foydalaning.");
       return;
     }
-    if (!phoneDigits.startsWith("998") || phoneDigits.length !== 12) {
+    // Telefon ixtiyoriy: bo'sh qoldirsa bo'ladi, lekin yozilsa to'liq bo'lishi kerak.
+    const hasPhone = phoneDigits.length > 3;
+    if (hasPhone && (!phoneDigits.startsWith("998") || phoneDigits.length !== 12)) {
       error("Telefon raqamini tekshiring", "+998 dan keyin 9 ta raqam kiriting.");
       return;
     }
@@ -196,7 +198,7 @@ export default function Customers({ filter, onNavigate }) {
       id: Date.now(),
       createdAt: new Date().toISOString(),
       name: putSurnameLast(formData.name),
-      phone: formData.phone.trim(),
+      phone: hasPhone ? formData.phone.trim() : "",
       region: formData.region,
       status: formData.status,
       purchases: 0,
@@ -658,10 +660,9 @@ export default function Customers({ filter, onNavigate }) {
               </div>
 
               <div>
-                <label className="block text-xs font-medium mb-1.5" style={{ color: "var(--text-secondary)" }}>{tx("Telefon raqami *")}</label>
+                <label className="block text-xs font-medium mb-1.5" style={{ color: "var(--text-secondary)" }}>{tx("Telefon raqami (ixtiyoriy)")}</label>
                 <PhoneInput
                   name="phone"
-                  required
                   placeholder="+998 90 123 45 67"
                   value={formData.phone}
                   onChange={(phone) => setFormData((prev) => ({ ...prev, phone }))}

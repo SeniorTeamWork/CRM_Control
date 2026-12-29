@@ -69,7 +69,7 @@ export function calculateReturn(draft) {
  const overpaidAmount = Math.max(0, Math.round((refundedAmount - amount)*100)/100);
  const fractional = ['kg','g','l','ml','m','metr','m2','m3'].includes(draft.unit);
  const validQuantity = value => Number.isFinite(value) && value >= 0 && (fractional || Number.isInteger(value));
- const valid = Boolean(draft.reason?.trim()) && validQuantity(goodQuantity) && validQuantity(defectiveQuantity) && goodQuantity+defectiveQuantity>0 && goodQuantity<=draft.goodMax && defectiveQuantity<=draft.badMax && Number.isFinite(refundedAmount) && refundedAmount>=0 && refundedAmount>=minimumRefund && Number.isFinite(amount);
+ const valid = validQuantity(goodQuantity) && validQuantity(defectiveQuantity) && goodQuantity+defectiveQuantity>0 && goodQuantity<=draft.goodMax && defectiveQuantity<=draft.badMax && Number.isFinite(refundedAmount) && refundedAmount>=0 && refundedAmount>=minimumRefund && Number.isFinite(amount);
  return {goodQuantity,defectiveQuantity,amount,debtOffset,refundDue,refundedAmount,supplierOwes: Math.max(0,refundDue-refundedAmount),minimumRefund,overpaidAmount,valid};
 }
 export function reduceReturnStock(product, record, defectIds = []) {

@@ -5,6 +5,8 @@ import { useState } from "react";
 import { ArrowDownLeft, ArrowUpRight, HandCoins, RotateCcw, ShoppingBag, Wallet } from "lucide-react";
 import Modal, { Field } from "../components/Modal";
 import ReceivingCardSelect from "../components/ReceivingCardSelect";
+import PdfButton from "../components/PdfButton";
+import { customerHistoryListSpec, customerPaymentSpec } from "../data/customerPdf";
 import { translateText as tx } from "../locales/translateText";
 import { formatCurrency, moneyInputValue, toBaseMoney } from "../data/currency";
 import { formatCardNumber } from "../data/directorCards";
@@ -70,7 +72,7 @@ const FILTERS = {
   all: [["all", "Hammasi"], ["sale", "Xaridlar"], ["return", "Qaytarildi"], ["payment", "To'lovlar"]],
 };
 
-export function CustomerHistoryTab({ mode, events, allPayments = [], onOpenSale }) {
+export function CustomerHistoryTab({ mode, events, allPayments = [], onOpenSale, customer, saleSpec, returnSpec }) {
   const [filter, setFilter] = useState("all");
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState(null);
@@ -87,18 +89,23 @@ export function CustomerHistoryTab({ mode, events, allPayments = [], onOpenSale 
     ? [["Mijoz to'lagan", money(sum((event) => event.direction === "in")), "var(--success)", "var(--success-light)"], ["Qarz to'lovlari", money(sum((event) => event.kind === "debt-payment" || event.kind === "general-payment")), "var(--brand)", "var(--brand-light)"], ["Qaytarilgan summa", money(sum((event) => event.direction === "out")), "var(--danger)", "var(--danger-light)"]]
     : [["Harakatlar soni", base.length.toLocaleString("uz-UZ"), "var(--brand)", "var(--brand-light)"], ["Xaridlar", money(sum((event) => event.kind === "sale")), "var(--text-primary)", "var(--surface-2)"], ["Qaytarilgan tovarlar", money(sum((event) => event.kind === "return")), "var(--warning)", "var(--surface-2)"]];
 
+  const eventSpec = (event) => event.kind === "sale" && saleSpec ? saleSpec(event.sale)
+    : event.record && returnSpec ? returnSpec(event.record)
+      : customerPaymentSpec(event, customer, tx);
+
   return <div className="p-5 space-y-4">
     <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))" }}>{cards.map(([label, value, color, bg]) => <div key={label} className="rounded-xl p-4" style={{ background: bg, color }}><small>{tx(label)}</small><b className="block text-lg mt-1" style={{ overflowWrap: "anywhere" }}>{value}</b></div>)}</div>
     <div className="flex flex-wrap items-center gap-2">
       {FILTERS[mode].map(([id, label]) => <button key={id} type="button" className="btn-ghost text-xs" onClick={() => setFilter(id)} style={{ borderColor: filter === id ? "var(--brand)" : undefined, color: filter === id ? "var(--brand)" : undefined, background: filter === id ? "var(--brand-light)" : undefined }}>{tx(label)}</button>)}
       <input className="input-base" style={{ flex: "1 1 180px", minWidth: 0 }} value={query} onChange={(event) => setQuery(event.target.value)} placeholder={tx("Qidirish: xarid, mahsulot...")}/>
+      <PdfButton disabled={!shown.length} getSpec={() => customerHistoryListSpec(shown, customer, mode, tx)}/>
     </div>
     <div className="space-y-2">
-      {shown.map((event) => { const style = KIND[event.kind] || KIND.sale, Icon = style.icon; return <button key={event.id} type="button" onClick={() => setSelected(event)} className="w-full flex items-center gap-3 p-3 rounded-xl text-left" style={{ background: "var(--surface-2)", border: "1px solid var(--border-subtle)", cursor: "pointer" }}>
+      {shown.map((event) => { const style = KIND[event.kind] || KIND.sale, Icon = style.icon; return <div key={event.id} className="customer-pdf-row"><button type="button" onClick={() => setSelected(event)} className="w-full flex items-center gap-3 p-3 rounded-xl text-left" style={{ background: "var(--surface-2)", border: "1px solid var(--border-subtle)", cursor: "pointer" }}>
         <span className="shrink-0 flex items-center justify-center rounded-xl" style={{ width: 40, height: 40, background: style.bg, color: style.color }}><Icon size={18}/></span>
         <span className="min-w-0 flex-1"><b className="block text-sm">{tx(event.title)}</b><small className="block mt-0.5" style={{ color: "var(--text-muted)", overflowWrap: "anywhere" }}>{dateTime(event.date)}{event.subtitle ? ` · ${event.subtitle}` : ""}</small></span>
         <b className="shrink-0 text-sm text-right" style={{ color: tone(event) }}>{sign(event)}{money(event.amount)}</b>
-      </button>; })}
+      </button><PdfButton compact getSpec={() => eventSpec(event)}/></div>; })}
       {!shown.length && <p className="py-12 text-center text-sm" style={{ color: "var(--text-muted)" }}>{tx("Tarix hali mavjud emas")}</p>}
     </div>
     <HistoryDetail event={selected} allPayments={allPayments} close={() => setSelected(null)} openSale={(sale) => { setSelected(null); onOpenSale?.(sale); }}/>

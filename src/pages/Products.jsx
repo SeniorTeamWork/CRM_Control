@@ -1049,7 +1049,6 @@ export default function Products({ onNavigate }) {
                   <label className="block text-xs font-semibold mb-1.5 text-secondary-color">{tx("SKU Kod")}</label>
 
                   <input
-                    required
                     value={
                       formData.sku
                     }
@@ -1061,7 +1060,7 @@ export default function Products({ onNavigate }) {
                             .value,
                       })
                     }
-                    placeholder={tx("SKU-1001")}
+                    placeholder={tx("Bo'sh qolsa, o'zi beriladi")}
                     className="input-base font-mono"
                     aria-invalid={Boolean(liveSkuOwner)}
                     style={liveSkuOwner ? { borderColor: "var(--danger)", background: "var(--danger-light)", color: "var(--danger)" } : undefined}
@@ -1104,7 +1103,6 @@ export default function Products({ onNavigate }) {
 
                   <input
                     type="number"
-                    required
                     min="0"
                     step={formData.measurementType === "count" && !allowsDecimalStock(formData.measurementUnit) ? "1" : "any"}
                     value={
@@ -1159,7 +1157,6 @@ export default function Products({ onNavigate }) {
 
                   <input
                     type="number"
-                    required
                     min="0"
                     value={moneyInputValue(formData.cost, false)}
                     onChange={(e) =>

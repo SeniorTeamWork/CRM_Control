@@ -2,6 +2,7 @@
 // Tugma bosilganda varaq darhol printerga yuboriladi. Narxlar joriy mijoz oynasining valyutasida (UZS yoki USD).
 import { formatCurrency, getCurrencySettings, toDisplayMoney } from "./currency";
 import { a4SafeFileName, exportA4 } from "../utils/a4Document";
+import { downloadA4Pdf } from "../utils/a4Pdf";
 import { cartTotals } from "./cartTotals";
 
 const phoneText = (value) => {
@@ -50,4 +51,5 @@ function cartListSpec({ title, phone, items, globalDiscount = 0, customTotal = n
 }
 
 export const printCartSheet = (data) => exportA4(cartListSpec(data));
+export const downloadCartPdf = (data) => downloadA4Pdf(cartListSpec(data));
 export const downloadCartListExcel = (data) => exportA4(cartListSpec(data), { excel: true });

@@ -1,6 +1,6 @@
 /* Shared dark palette for the catalog, cart, order and payment states. */
 html[data-theme="dark"] .pos-container {
-  --pos-accent: var(--primary-border);
+  --pos-accent: var(--primary);
   --pos-selected: #203452;
 }
 
@@ -124,11 +124,11 @@ html[data-theme="dark"] .pos-cart-all-dialog {
 }
 html[data-theme="dark"] :is(.pos-cart-all-list > div, .pos-cart-all-total) { border-color: var(--border); }
 html[data-theme="dark"] .pos-cart-all-title button { color: var(--text-muted); }
-html[data-theme="dark"] .pos-cart-all-list strong { color: var(--primary-border); }
+html[data-theme="dark"] .pos-cart-all-list strong { color: var(--primary); }
 html[data-theme="dark"] .pos-cart-all-receipt {
   background: var(--brand-light);
   border-color: var(--brand-border);
-  color: var(--primary-border);
+  color: var(--primary);
 }
 
 html[data-theme="dark"] .pos-container :is(.pos-address-number, .pos-address-card-count) {

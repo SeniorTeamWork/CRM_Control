@@ -4,7 +4,9 @@
   "private": true,
   "dependencies": {
     "@supabase/supabase-js": "^2.118.0",
+    "html2canvas": "^1.4.1",
     "imask": "^7.6.1",
+    "jspdf": "^4.2.1",
     "lucide-react": "^1.45.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",

@@ -1292,3 +1292,10 @@ main.app-main-view:not(.app-pos-main) {
     min-width: 0;
   }
 }
+
+/* Ochiladigan ro'yxat (select) bandlari: tungi rejimda oq fonda oq matn bo'lib qolmasin */
+select option,
+select optgroup {
+  background-color: var(--surface);
+  color: var(--text-primary);
+}

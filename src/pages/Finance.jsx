@@ -322,7 +322,7 @@ export default function Finance() {
     const newItemData = {
       category: formData.category,
       amount: Number(formData.amount),
-      date: formData.date,
+      date: formData.date || new Date().toISOString().split("T")[0],
       employee: formData.employee,
       description: formData.description || "Izohsiz",
     };
@@ -841,7 +841,6 @@ export default function Finance() {
                 >{tx("Sana")}</label>
                 <input
                   type="date"
-                  required
                   value={formData.date}
                   onChange={(e) =>
                     setFormData({ ...formData, date: e.target.value })

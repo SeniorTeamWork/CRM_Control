@@ -62,11 +62,9 @@
 }
 
 /* Shu mijoz oynasi uchun alohida valyuta (UZS / USD) */
-.pos-header.has-sale-currency { position: relative; padding-right: 136px; }
 .pos-sale-currency {
-  position: absolute;
-  top: 4px;
-  right: 0;
+  margin-left: auto;
+  flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
   gap: 2px;
@@ -3213,7 +3211,7 @@ html[data-theme="dark"] .pos-container .pos-address-card-copy > :first-child { c
 html[data-theme="dark"] .pos-container .pos-address-card-copy > :last-child { color: #94a3b8; }
 html[data-theme="dark"] .pos-container .pos-address-card.is-selected { border-color: var(--primary); background: #172c4a; }
 html[data-theme="dark"] .pos-container .pos-address-card:hover { background: #24344c; }
-html[data-theme="dark"] .pos-container .pos-cart-address-select { border-color: #3b4c65; background: #172c4a; color: var(--primary-border); }
+html[data-theme="dark"] .pos-container .pos-cart-address-select { border-color: #3b4c65; background: #172c4a; color: var(--primary); }
 
 @media (max-width: 700px) {
   .pos-container .pos-address-list { max-height: min(180px, 22vh); }
@@ -4225,3 +4223,40 @@ html[data-theme="dark"] .pos-container.pos-split-layout .pos-product-defects { b
 .pos-total-edit:disabled svg { display: none; }
 .pos-total-input { display: inline-flex; align-items: center; gap: 6px; min-width: 0; min-height: 32px; margin-right: -8px; padding: 2px 8px; border: 1px solid var(--primary); border-radius: 8px; color: var(--primary); }
 .pos-total-input input { width: 130px; min-width: 0; padding: 0; border: 0; outline: 0; background: transparent; color: inherit; font: inherit; text-align: right; }
+
+/* Buyurtma sarlavhasi: valyuta va tozalash tugmasi o'ng tomonda yonma-yon */
+.pos-container .cart-header .pos-sale-currency + .pos-cart-clear { margin-left: 8px; }
+
+/* Savatchadagi bitta tovar narxi: bosib o'zgartiriladi */
+.pos-item-unit-price { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 8px; margin: 4px 0; font-size: 12px; color: var(--text-secondary, #64748b); }
+.pos-item-unit-price .pos-item-price { margin-right: 0; font-size: 12.5px; font-weight: 700; color: var(--primary, #f97316); }
+.pos-item-unit-price .pos-total-edit { min-height: 28px; border-color: var(--primary-border, rgba(249, 115, 22, .4)); }
+.pos-item-unit-price .pos-total-input input { width: 86px; }
+
+/* Qoralamadan qo'shish */
+.pos-add-draft-btn { display: flex; width: 100%; min-height: 42px; align-items: center; justify-content: center; gap: 6px; margin-top: 8px; border: 1px solid #1f2937; border-radius: 8px; background: #1f2937; color: #fff; font-size: 12px; font-weight: 700; cursor: pointer; }
+.pos-add-draft-btn:hover { background: #111827; }
+.pos-add-draft-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.pos-draft-picker { display: grid; gap: 8px; max-height: 60vh; overflow-y: auto; }
+.pos-draft-picker button { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 14px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); color: var(--text-primary); text-align: left; cursor: pointer; }
+.pos-draft-picker button:hover, .pos-draft-picker button:focus-visible { border-color: var(--brand); }
+.pos-draft-picker button > span { display: grid; gap: 3px; min-width: 0; }
+.pos-draft-picker small { color: var(--text-muted); overflow-wrap: anywhere; }
+.pos-draft-picker em { margin-left: 8px; padding: 1px 7px; border-radius: 8px; background: var(--brand-light); color: var(--brand); font-size: 11px; font-style: normal; }
+.pos-draft-picker b { flex: 0 0 auto; }
+.pos-draft-picker p { padding: 24px; text-align: center; color: var(--text-muted); }
+
+/* "PDFga chop etish" tugmasi matn bilan, to'lov tugmasi yonida */
+.pos-container.pos-split-layout .pos-checkout-row .checkout-btn { padding-inline: 8px; font-size: 12.5px; white-space: nowrap; }
+.pos-container .pos-checkout-row .pos-print-list-btn { width: 96px; padding: 0 8px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: 12px; font-weight: 700; line-height: 1.15; }
+
+/* Tovarning jami summasi ham bosib o'zgartiriladi */
+.pos-container .pos-item-total.pos-total-edit { min-height: 28px; margin-right: 0; border-color: var(--primary-border, rgba(249, 115, 22, .4)); white-space: nowrap; }
+.pos-container .pos-item-total.pos-total-input { min-height: 28px; margin-right: 0; }
+.pos-container .pos-item-total.pos-total-input input { width: 92px; }
+
+/* Tungi rejim: valyuta va "Band qilish" tugmalari o'qiladigan rangda */
+html[data-theme="dark"] .pos-container .pos-sale-currency { background: #0f172a; }
+html[data-theme="dark"] .pos-container .pos-sale-currency button:not(.is-active) { color: #cbd5e1; }
+html[data-theme="dark"] .pos-container.pos-split-layout .pos-order-footer .pos-reserve-btn { border-color: #3b4c65; background: #172033; color: #f8fafc; }
+html[data-theme="dark"] .pos-container .pos-add-draft-btn { border-color: #475569; background: #0b1120; }

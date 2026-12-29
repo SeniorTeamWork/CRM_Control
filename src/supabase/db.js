@@ -82,6 +82,7 @@ const state = {
   opSeq: 0,
   refreshOpSeq: 0,
   flushing: false,
+  importing: false, // Excel import ketayotganda 20 soniyalik yangilash aralashmaydi
   log: [],
   hydrateCancelled: false,
   dryRun: [],
@@ -806,7 +807,7 @@ function hasLocalChanges(key) {
 //  remoteValue — Supabase'dagi holat, value — xotiraga yoziladigan holat (birinchi ulanishda mahalliy bilan birlashgan).
 function applyRemote(key, remoteValue, value, { refresh = false } = {}) {
   if (state.hydrateCancelled) return;
-  if (refresh && (hasLocalChanges(key) || state.flushing || state.writeSeq !== state.refreshSeq || state.opSeq !== state.refreshOpSeq)) return;
+  if (refresh && (hasLocalChanges(key) || state.flushing || state.importing || state.writeSeq !== state.refreshSeq || state.opSeq !== state.refreshOpSeq)) return;
   const text = JSON.stringify(value);
   const changed = state.memory.get(key) !== text;
   state.memory.set(key, text);
@@ -988,7 +989,7 @@ async function hydrate() {
 /* ---------------- Boshqa kassir/kompyuterdagi o'zgarishlar ---------------- */
 
 export async function refreshFromSupabase() {
-  if (state.mode !== "supabase" || state.refreshing || state.flushing || state.queue.length || state.pending.size) return;
+  if (state.mode !== "supabase" || state.refreshing || state.flushing || state.importing || state.queue.length || state.pending.size) return false;
   state.refreshing = true;
   state.refreshSeq = state.writeSeq;
   state.refreshOpSeq = state.opSeq;
@@ -998,8 +999,10 @@ export async function refreshFromSupabase() {
     await hydrateAdmin(dokonlar, { refresh: true });
     const active = state.activeDokonId && await faolDokon(dokonlar);
     if (active) await hydrateDokon(active, { refresh: true });
+    return state.writeSeq === state.refreshSeq && state.opSeq === state.refreshOpSeq;
   } catch (error) {
     if (!error?.transient) note("error", "Supabase'dan yangilab bo'lmadi", error?.message);
+    return false;
   } finally {
     state.refreshing = false;
     // Yangilash paytida saqlangan bo'lsa, javob tashlab yuborilgan: biroz keyin qayta yangilanadi.
@@ -1033,6 +1036,180 @@ function startLiveUpdates() {
   } catch (error) {
     note("error", "Realtime ulanmadi — ma'lumot har 20 soniyada tekshiriladi", error?.message);
   }
+}
+
+/* ---------------- Excel import: ko'p qatorni to'plamlab yozish ---------------- */
+
+// Oddiy saqlash har bir qatorni alohida yuboradi va navbatni brauzer xotirasida saqlaydi. Minglab qator uchun
+// bu sekin va xotira to'lib qoladi, shuning uchun import bazaga to'g'ridan-to'g'ri, to'plam bilan yoziladi.
+const IMPORT_CHUNK = 200;
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function retrying(run) {
+  for (let attempt = 0; ; attempt += 1) {
+    try { return await run(attempt); } catch (error) {
+      if (!error?.transient || attempt >= 3) throw error;
+      await pause(1000 * 2 ** attempt);
+    }
+  }
+}
+
+// Importdan oldin: yuborilmagan o'zgarishlar tugaydi va eng yangi holat o'qiladi (takror yozuv qo'shilmasligi uchun).
+export async function prepareImport() {
+  if (state.mode !== "supabase" || !state.activeDokonId || state.loyihaKutilmoqda) throw new Error("Bazaga ulanmagan. Internetni tekshirib, sahifani yangilang.");
+  if (state.importing) throw new Error("Import allaqachon ketmoqda.");
+  clearTimeout(state.flushTimer);
+  await flushPending();
+  processQueue();
+  const deadline = Date.now() + 30000;
+  while (Date.now() < deadline) {
+    if (!state.running && !state.queue.length && !state.pending.size && !state.refreshing && !state.flushing && await refreshFromSupabase()) return;
+    await pause(400);
+  }
+  throw new Error("Bazadagi oxirgi holatni o'qib bo'lmadi. Internetni tekshirib, qayta urinib ko'ring.");
+}
+
+const sameCell = (sent, saved) => {
+  if (sent === null || sent === undefined || typeof sent === "object") return true;
+  if (typeof sent === "number") return Number(saved) === sent;
+  if (sent === saved) return true;
+  return /^\d{4}-\d{2}-\d{2}/.test(String(sent)) && new Date(sent).getTime() === new Date(saved).getTime();
+};
+
+// groups: [{ key: "crm_products", inserts: [{ row, sheet, item }], updates: [...] }] (data/excelImport.js buildPlan).
+// Natija: { inserted, updated, failures: [{ sheet, row, message }], verified, refreshed }. Yozilgan har bir qator bazadan qayta o'qib solishtiriladi.
+export async function importRecords(groups, onProgress = () => {}) {
+  if (state.mode !== "supabase" || !state.activeDokonId) throw new Error("Bazaga ulanmagan. Internetni tekshirib, sahifani yangilang.");
+  if (DRY_RUN) throw new Error("Sinov rejimida (DRY_RUN) import bazaga yozilmaydi.");
+  if (state.importing) throw new Error("Import allaqachon ketmoqda.");
+  const dokonId = state.activeDokonId;
+  const total = groups.reduce((sum, group) => sum + group.inserts.length + group.updates.length, 0);
+  const failures = [];
+  const result = { inserted: 0, updated: 0, failures, verified: 0, refreshed: false };
+  let done = 0;
+  const step = (count) => { done += count; onProgress({ done, total }); };
+  const fail = (entry, message) => failures.push({ sheet: entry.sheet, row: entry.row, message });
+  const own = (query) => query.eq("dokon_id", dokonId);
+
+  // Bitta to'plam. Baza rad etsa, ikkiga bo'lib aybdor qator topiladi — qolganlari baribir yoziladi.
+  const insertChunk = async (table, entries) => {
+    try {
+      await retrying(async (attempt) => {
+        let rest = entries;
+        if (attempt) {
+          // Javob uzilib qolgan bo'lsa, qatorlar yozilgan bo'lishi mumkin: ikkinchi marta qo'shilmaydi.
+          const known = await call(own(supabase.from(table).select("id, ilova_id")).in("ilova_id", entries.map((entry) => entry.ilova)));
+          known.forEach((row) => remember(dokonId, table, row.ilova_id, row.id));
+          const saved = new Set(known.map((row) => row.ilova_id));
+          rest = entries.filter((entry) => !saved.has(entry.ilova));
+        }
+        if (!rest.length) return;
+        const rows = await call(supabase.from(table).insert(rest.map((entry) => entry.body)).select("id, ilova_id"));
+        rows.forEach((row) => remember(dokonId, table, row.ilova_id, row.id));
+      });
+      return entries;
+    } catch (error) {
+      // Aloqa uzilsa, brauzerning o'zi so'rovni qayta yuborishi mumkin: birinchisi yozilgan bo'lsa, ikkinchisiga "takror" javobi keladi.
+      // Shu to'plamning o'z qatorlari bazada bo'lsa — yozilgan hisoblanadi (tarkibi pastdagi tekshiruvda solishtiriladi).
+      if (error?.code === "23505") {
+        try {
+          const known = await retrying(() => call(own(supabase.from(table).select("id, ilova_id")).in("ilova_id", entries.map((entry) => entry.ilova))));
+          if (known.length) {
+            known.forEach((row) => remember(dokonId, table, row.ilova_id, row.id));
+            const saved = new Set(known.map((row) => row.ilova_id));
+            const rest = entries.filter((entry) => !saved.has(entry.ilova));
+            return [...entries.filter((entry) => saved.has(entry.ilova)), ...(rest.length ? await insertChunk(table, rest) : [])];
+          }
+        } catch { /* pastda odatdagidek bo'lib tekshiriladi */ }
+      }
+      if (error?.transient) { entries.forEach((entry) => fail(entry, "Internet uzildi — bu qator yozilmagan bo'lishi mumkin")); return entries.map((entry) => ({ ...entry, unsure: true })); }
+      if (entries.length > 1) {
+        const half = Math.ceil(entries.length / 2);
+        return [...await insertChunk(table, entries.slice(0, half)), ...await insertChunk(table, entries.slice(half))];
+      }
+      fail(entries[0], `Baza rad etdi: ${error?.message || "noma'lum xato"}`);
+      return [];
+    }
+  };
+
+  state.importing = true;
+  state.opSeq += 1;
+  onProgress({ done, total });
+  try {
+    for (const group of groups) {
+      const conf = COLLECTIONS[group.key];
+      const { table } = conf;
+      const w = writeCtx(conf);
+      const prepare = async (entry, index) => {
+        const ilova = conf.contentKeyed ? `fin-xls-${Date.now().toString(36)}-${index}-${Math.random().toString(36).slice(2, 7)}` : `${conf.ilovaPrefix || ""}${entry.item.id}`;
+        return { ...entry, ilova, body: await retrying(() => resolveRefs(rowFor(conf, dokonId, ilova, entry.item, w), dokonId)) };
+      };
+      const written = [];
+
+      for (let i = 0; i < group.inserts.length; i += IMPORT_CHUNK) {
+        const source = group.inserts.slice(i, i + IMPORT_CHUNK);
+        try {
+          const entries = [];
+          for (let j = 0; j < source.length; j += 1) entries.push(await prepare(source[j], i + j));
+          const saved = await insertChunk(table, entries);
+          result.inserted += saved.filter((entry) => !entry.unsure).length;
+          written.push(...saved.map((entry) => ({ ...entry, isNew: true })));
+        } catch (error) {
+          source.forEach((entry) => fail(entry, `Yozilmadi: ${error?.message || "ulanish xatosi"}`));
+        }
+        state.opSeq += 1;
+        step(source.length);
+      }
+
+      for (let i = 0; i < group.updates.length; i += 6) {
+        const source = group.updates.slice(i, i + 6);
+        await Promise.all(source.map(async (raw, index) => {
+          try {
+            const entry = await prepare(raw, index);
+            const { id, ...changes } = entry.body;
+            const rows = await retrying(() => call(own(supabase.from(table).update(changes)).eq("ilova_id", entry.ilova).select("id")));
+            if (!rows.length) fail(raw, "Bu yozuv bazada topilmadi (boshqa joydan o'chirilgan)");
+            else { result.updated += 1; written.push(entry); }
+          } catch (error) { fail(raw, `Yangilanmadi: ${error?.message || "ulanish xatosi"}`); }
+        }));
+        state.opSeq += 1;
+        step(source.length);
+      }
+
+      // Tekshiruv: yozilgan qatorlar bazadan qayta o'qiladi va har bir ustun solishtiriladi.
+      for (let i = 0; i < written.length; i += 100) {
+        const chunk = written.slice(i, i + 100);
+        try {
+          const rows = await retrying(() => call(own(supabase.from(table).select("*")).in("ilova_id", chunk.map((entry) => entry.ilova))));
+          const byIlova = new Map(rows.map((row) => [row.ilova_id, row]));
+          chunk.forEach((entry) => {
+            const row = byIlova.get(entry.ilova);
+            const wrong = row && Object.keys(entry.body).find((column) => !sameCell(entry.body[column], row[column]));
+            if (entry.unsure) {
+              // Uzilgan to'plam aslida yozilgan bo'lsa, xatolar ro'yxatidan olinadi.
+              if (row && !wrong) {
+                const at = failures.findIndex((item) => item.sheet === entry.sheet && item.row === entry.row);
+                if (at >= 0) failures.splice(at, 1);
+                result.inserted += 1;
+                result.verified += 1;
+              }
+            } else if (!row) { fail(entry, "Yozildi, lekin bazadan qayta o'qilmadi"); if (entry.isNew) result.inserted -= 1; else result.updated -= 1; }
+            else if (wrong) fail(entry, `"${wrong}" bazada boshqacha saqlangan (${entry.body[wrong]} → ${row[wrong]})`);
+            else result.verified += 1;
+          });
+        } catch (error) { note("error", "Import tekshiruvi tugamadi", error?.message); }
+      }
+    }
+  } finally {
+    state.importing = false;
+    state.opSeq += 1;
+  }
+  for (let attempt = 0; attempt < 5 && !result.refreshed; attempt += 1) {
+    while (state.refreshing) await pause(200);
+    result.refreshed = await refreshFromSupabase();
+    if (!result.refreshed) await pause(1000);
+  }
+  return result;
 }
 
 /* ---------------- Ishga tushirish ---------------- */

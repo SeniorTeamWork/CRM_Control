@@ -1,7 +1,8 @@
 // Qaytarish cheki — yagona A4 dizaynda (src/utils/a4Document.js).
-// Chek / PDF tugmasi hujjatni darhol printerga yuboradi, Excel tugmasi faylni yuklab, varaqni ham chiqaradi.
+// Chek tugmasi hujjatni printerga yuboradi, PDF tugmasi .pdf faylni yuklaydi, Excel tugmasi faylni yuklab, varaqni ham chiqaradi.
 import { uniqueProductCount } from "./productCounts";
 import { a4DateText, a4SafeFileName, exportA4 } from "../utils/a4Document";
+import { downloadA4Pdf } from "../utils/a4Pdf";
 
 const unitPriceOf = (line) => Number(line.unitPrice ?? (line.quantity ? Number(line.amount || 0) / Number(line.quantity) : 0));
 
@@ -36,5 +37,5 @@ export function returnA4Spec(record, statusLabel) {
 }
 
 export const printReturnReceipt = (record, statusLabel) => exportA4(returnA4Spec(record, statusLabel));
-export const downloadReturnPdf = (record, statusLabel) => exportA4(returnA4Spec(record, statusLabel));
+export const downloadReturnPdf = (record, statusLabel) => downloadA4Pdf(returnA4Spec(record, statusLabel));
 export const downloadReturnExcel = (record, statusLabel) => exportA4(returnA4Spec(record, statusLabel), { excel: true });

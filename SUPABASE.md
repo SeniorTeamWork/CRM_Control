@@ -104,6 +104,16 @@ Do'konlar ma'lumoti bir-biriga aralashmaydi.
 - Bepul tarifda faqat 2 ta faol loyiha bo'ladi; ko'p mijoz uchun Pro tarif kerak.
 - Super Admin'da mijozni o'chirish uning Supabase loyihasini o'chirmaydi — uni Supabase'da qo'lda o'chiring.
 
+## Excel'dan ma'lumot yuklash
+
+Do'kon → **Sozlamalar → Excel yuklash** (faqat direktor). Kod: `src/data/excelImport.js` (o'qish, tekshirish),
+`src/components/ExcelImport.jsx` (ekran), `src/supabase/db.js` → `importRecords` (bazaga yozish).
+
+- Kiradi: mahsulotlar, mijozlar, ta'minotchilar, xodimlar, ustalar, moliya kirim/chiqimi. Sotuv tarixi kirmaydi.
+- Ustunlar sarlavhasiga qarab taniladi (AI ishlatilmaydi); yangi sarlavha nomini `excelImport.js` dagi ro'yxatga qo'shing.
+- Xato qatorlar yozilmaydi, ularni Excel qilib yuklab olish mumkin. Yozilgan har bir qator bazadan qayta o'qib solishtiriladi.
+- Mijoz qarzi «eski qarz» savdosi bo'lib ham yoziladi va tanlangan kunning savdo hisobotida ko'rinadi.
+
 ## Bilish kerak bo'lgan narsalar
 
 - **Xavfsizlik.** Saytda Supabase Auth yo'q, shuning uchun jadvallar publishable kalit bilan

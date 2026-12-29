@@ -16,7 +16,7 @@ import {
   FiBookmark,
   FiMapPin,
   FiCreditCard,
-  FiPrinter,
+  FiDownload,
   FiEdit2,
   FiRotateCcw,
 } from "react-icons/fi";
@@ -26,8 +26,8 @@ import { PosPaymentPanel } from './PosPaymentPanel';
 import { currencyLabel, formatCurrency, getCurrencySettings, moneyInputValue, toBaseMoney } from "../data/currency";
 import { uniqueProductCount } from "../data/productCounts";
 
-// "To'lov" summasi: ustiga bosilsa inputga aylanadi. Enter yoki tashqariga bosish — saqlaydi, Esc — bekor qiladi.
-function EditableTotal({ total, onChange, disabled }) {
+// "To'lov" summasi yoki bitta tovar narxi: ustiga bosilsa inputga aylanadi. Enter yoki tashqariga bosish — saqlaydi, Esc — bekor qiladi.
+function EditableTotal({ total, onChange, disabled, title = "Narxni o'zgartirish", label = "Sotuv narxi", className = "total-price" }) {
   const [text, setText] = useState(null);
   const initialText = useRef("");
   const cancelled = useRef(false);
@@ -35,10 +35,10 @@ function EditableTotal({ total, onChange, disabled }) {
     return (
       <button
         type="button"
-        className="total-price pos-total-edit"
+        className={`${className} pos-total-edit`}
         disabled={disabled}
-        title={tx("Narxni o'zgartirish")}
-        aria-label={`${tx("Narxni o'zgartirish")}: ${formatCurrency(total)}`}
+        title={tx(title)}
+        aria-label={`${tx(title)}: ${formatCurrency(total)}`}
         onClick={() => {
           cancelled.current = false;
           initialText.current = moneyInputValue(total, true);
@@ -60,12 +60,12 @@ function EditableTotal({ total, onChange, disabled }) {
     setText(null);
   };
   return (
-    <span className="pos-total-input">
+    <span className={`pos-total-input ${className === "total-price" ? "" : className}`}>
       <input
         type="text"
         inputMode="decimal"
         autoFocus
-        aria-label={tx("Sotuv narxi")}
+        aria-label={tx(label)}
         value={text}
         onFocus={(event) => event.target.select()}
         onChange={(event) => change(event.target.value)}
@@ -122,6 +122,11 @@ export function CartPanelContent({
   handleCheckout,
   costTotal = 0,
   onPrintList,
+  onItemPriceChange,
+  onItemTotalChange,
+  currencyControl = null,
+  onAddDraft,
+  draftCount = 0,
   anonymousSale = false,
   handleOpenReceipt,
   onSaveDraft,
@@ -295,6 +300,10 @@ export function CartPanelContent({
                     </div>
                     {item.isDefectSale && (item.defectStatus || item.defectReason) && <small style={{ display: "block", marginTop: 2, color: "var(--danger)" }}>{[item.defectStatus && item.defectStatus !== "Brak" && tx(item.defectStatus), item.defectReason && tx(item.defectReason)].filter(Boolean).join(" · ")}</small>}
                     <div className="pos-cart-item-qty-label">{tx(item.qty)}{tx(" dona")}</div>
+                    {onItemPriceChange && <div className="pos-item-unit-price">
+                      <span>{tx("1 dona narxi")}</span>
+                      <EditableTotal className="pos-item-price" title="1 dona narxini o'zgartirish" label="1 dona narxi" total={item.price} onChange={(price) => onItemPriceChange(item.cartKey, price)} />
+                    </div>}
                     {addresses.length > 1 && (
                       <select
                         className="pos-cart-address-select"
@@ -371,8 +380,9 @@ export function CartPanelContent({
                         </button>
                       </div>
 
-                      <span className="pos-item-total">
-                        {formatCurrency(item.price * item.qty)}</span>
+                      {onItemTotalChange
+                        ? <EditableTotal className="pos-item-total" title="Jami summani o'zgartirish" label="Jami summa" total={item.price * item.qty} onChange={(value) => onItemTotalChange(item.cartKey, value)} />
+                        : <span className="pos-item-total">{formatCurrency(item.price * item.qty)}</span>}
 
                       <button
                         type="button"
@@ -458,6 +468,7 @@ export function CartPanelContent({
         <FiShoppingCart size={20} className="cart-icon" />
         <h2>{tx(reservationMode ? "Buyurtma tarkibi" : "Buyurtma")}</h2>
         <span className="cart-count">({tx(cartProductCount)})</span>
+        {currencyControl}
         <button
           type="button"
           className="pos-cart-clear"
@@ -718,7 +729,11 @@ export function CartPanelContent({
 
         {reservationMode ? (
           <p className="pos-reservation-note">{tx("Saqlanganda mahsulotlar buyurtmaga band qilinadi, ombor qoldig‘i o‘zgarmaydi.")}</p>
-        ) : !hideSaveDraftButton && <div className="pos-save-actions">
+        ) : !hideSaveDraftButton && <>
+        {onAddDraft && <button type="button" className="pos-add-draft-btn" onClick={onAddDraft}>
+          <FiBookmark size={16} />{tx("Qoralamadan qo'shish")}{draftCount > 0 && <small>({draftCount})</small>}
+        </button>}
+        <div className="pos-save-actions">
           <button
             type="button"
             className="pos-save-draft-btn"
@@ -735,7 +750,7 @@ export function CartPanelContent({
           >
             <FiBookmark size={16} />{tx("Band qilish")}
           </button>
-        </div>}
+        </div></>}
 
         {(!reservationMode || allowReservationCheckout) ? <div className="pos-checkout-row"><button
           type="button"
@@ -744,8 +759,8 @@ export function CartPanelContent({
           className="checkout-btn"
         >
           <FiCreditCard size={17} />{tx("To'lov qabul qilish")}</button>
-          {onPrintList && <button type="button" className="pos-print-list-btn" onClick={onPrintList} disabled={cart.length === 0} title={tx("Ro'yxatni A4 / Excel chiqarish")} aria-label={tx("Ro'yxatni A4 / Excel chiqarish")}><FiPrinter size={19} /></button>}
-        </div> : onPrintList && <button type="button" className="pos-print-list-btn" style={{ width: "100%", height: 44 }} onClick={onPrintList} disabled={cart.length === 0}><FiPrinter size={18} />&nbsp;{tx("Ro'yxatni chiqarish")}</button>}
+          {onPrintList && <button type="button" className="pos-print-list-btn" onClick={onPrintList} disabled={cart.length === 0} title={tx("PDFga chop etish")}><FiDownload size={16} /><span>{tx("PDFga chop etish")}</span></button>}
+        </div> : onPrintList && <button type="button" className="pos-print-list-btn" style={{ width: "100%", height: 44 }} onClick={onPrintList} disabled={cart.length === 0}><FiDownload size={18} />&nbsp;{tx("PDFga chop etish")}</button>}
           </div>
         </div>
       </section>

@@ -4,8 +4,9 @@ import { translateText as tx } from "../locales/translateText";
 import { useLanguage as useUILanguage } from "../context/LanguageContext";
 import './Settings.css';
 import { useEffect, useState } from "react";
-import { User, Palette, Lock, Sun, Moon, Eye, EyeOff, DatabaseBackup } from "lucide-react";
+import { User, Palette, Lock, Sun, Moon, Eye, EyeOff, DatabaseBackup, FileUp } from "lucide-react";
 import BackupSettings from "../components/BackupSettings";
+import ExcelImport from "../components/ExcelImport";
 // FILIALLAR vaqtincha yashirilgan. Qayta yoqish uchun: quyidagi 2 qatorni, sections'dagi "branches" bo'limini
 // va contentMap'dagi branches qatorini izohdan chiqaring (kod src/pages/Branches.jsx da saqlangan).
 // import { Network } from "lucide-react";
@@ -38,6 +39,12 @@ const sections = [
     key: "backup",
     label: "Zaxira nusxa",
     icon: DatabaseBackup,
+    directorOnly: true,
+  },
+  {
+    key: "import",
+    label: "Excel yuklash",
+    icon: FileUp,
     directorOnly: true,
   },
   // {
@@ -470,7 +477,7 @@ export default function Settings({ user, onProfileSaved }) {
     profile: <ProfileContent user={user} onProfileSaved={onProfileSaved} />,
     appearance: <AppearanceContent />,
     security: <SecurityContent user={user} />,
-    ...(user?.type === "director" ? { backup: <BackupSettings /> } : {}),
+    ...(user?.type === "director" ? { backup: <BackupSettings />, import: <ExcelImport /> } : {}),
     // ...(user?.type === "director" ? { branches: <Branches /> } : {}),
   };
 
@@ -529,7 +536,7 @@ export default function Settings({ user, onProfileSaved }) {
 
         {/* Content */}
         <div
-          className="settings-panel flex-1 rounded-2xl p-6"
+          className="settings-panel flex-1 min-w-0 rounded-2xl p-6"
           style={{
             background: "var(--surface)",
             border: "1px solid var(--border)",

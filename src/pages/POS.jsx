@@ -42,11 +42,11 @@ import { formatCurrency, getCurrencySettings, getStoredUsdRate, moneyInputValue,
 import LocalUsdRateDialog from "../components/LocalUsdRateDialog";
 import BrandMark from "../components/BrandMark";
 import { getSaleA4AutoPrint, printSaleA4, setSaleA4AutoPrint } from "../data/saleA4";
-import { printCartSheet } from "../data/cartPrint";
+import { downloadCartPdf } from "../data/cartPrint";
 import { cartTotals, makeCustomTotal } from "../data/cartTotals";
 import { uniqueProductCount } from "../data/productCounts";
 import { defectReservationKey, readOrders, removeOrder, reservedQuantitiesByCondition as readReservedQuantitiesByCondition } from "../data/ordersStore";
-import { deleteSaleDraft } from "../data/savedSaleDrafts";
+import { deleteSaleDraft, readSavedSaleDrafts } from "../data/savedSaleDrafts";
 import { saveDebtPayment } from "../data/debtPayments";
 import { getData, removeData, setData } from "../supabase/db";
 import { getProducts, saveProducts } from "../supabase/bolimlar/mahsulotlar";
@@ -278,6 +278,16 @@ export default function POS({ saleCurrency = null, tabUsdRate = 0, onSaleCurrenc
     onDefectSaleStarted?.();
   }, [initialDefectItem, onDefectSaleStarted, productList]);
 
+  const [draftPickerOpen, setDraftPickerOpen] = useState(false);
+  const [mergedDraftIds, setMergedDraftIds] = useState(() => (Array.isArray(draftData.mergedDraftIds) ? draftData.mergedDraftIds : []));
+  const [savedDrafts, setSavedDrafts] = useState(readSavedSaleDrafts);
+  useEffect(() => {
+    const refresh = () => setSavedDrafts(readSavedSaleDrafts());
+    window.addEventListener("crm-saved-sale-drafts-updated", refresh);
+    window.addEventListener("storage", refresh);
+    return () => { window.removeEventListener("crm-saved-sale-drafts-updated", refresh); window.removeEventListener("storage", refresh); };
+  }, []);
+
   const [globalDiscount, setGlobalDiscount] =
     useState(() => Number(draftData.globalDiscount) || 0);
   // Sotuvchi "To'lov" summasini bosib o'zi yozgan yakuniy narx (null — savatchadan hisoblanadi).
@@ -354,12 +364,12 @@ export default function POS({ saleCurrency = null, tabUsdRate = 0, onSaleCurrenc
         setData(draftKey, {
           cart, globalDiscount, customTotal, customerName, customerPhone,
           deliveryAddress, addresses, deliveryDate, selectedAddressId, addressConfirmed,
-          sourceOrderId: activeReservationOrderId,
+          sourceOrderId: activeReservationOrderId, mergedDraftIds,
         });
       }
     } catch { /* The sale can still be completed if browser storage is full. */ }
   },[cart, globalDiscount, customTotal, customerName, customerPhone, deliveryAddress,
-    addresses, deliveryDate, selectedAddressId, addressConfirmed, paymentComplete, draftKey, orderMode, activeReservationOrderId]);
+    addresses, deliveryDate, selectedAddressId, addressConfirmed, paymentComplete, draftKey, orderMode, activeReservationOrderId, mergedDraftIds]);
 
   useEffect(() => { onDraftChange?.({ customerName, customerPhone, count: cartProductCount }); }, [customerName, customerPhone, cartProductCount, onDraftChange]);
 
@@ -404,7 +414,7 @@ export default function POS({ saleCurrency = null, tabUsdRate = 0, onSaleCurrenc
   const [receiptOpen, setReceiptOpen] =
     useState(false);
 
-  useEffect(() => { onBusyChange?.(paymentOpen || !!quickAddProduct || receiptOpen || saveDraftOpen || reserveConfirmOpen); }, [paymentOpen, quickAddProduct, receiptOpen, saveDraftOpen, reserveConfirmOpen, onBusyChange]);
+  useEffect(() => { onBusyChange?.(paymentOpen || !!quickAddProduct || receiptOpen || draftPickerOpen || saveDraftOpen || reserveConfirmOpen); }, [paymentOpen, quickAddProduct, receiptOpen, draftPickerOpen, saveDraftOpen, reserveConfirmOpen, onBusyChange]);
 
   const [receiptNumber, setReceiptNumber] =
     useState("");
@@ -689,6 +699,51 @@ export default function POS({ saleCurrency = null, tabUsdRate = 0, onSaleCurrenc
      REMOVE
   ===================================================== */
 
+  // Faqat shu sotuvdagi bitta tovar narxi o'zgaradi, mahsulotning katalogdagi narxi o'zgarmaydi.
+  const setItemPrice = (cartKey, price) => {
+    if (!Number.isFinite(price) || price <= 0) return;
+    setCart((previous) => previous.map((item) => item.cartKey === cartKey ? { ...item, price } : item));
+  };
+
+  // Tovarning jami summasi yozilsa, 1 dona narxi shundan hisoblanadi (jami aniq yozilgandek qolishi uchun narx yaxlitlanmaydi).
+  const setItemTotal = (cartKey, value) => {
+    if (!Number.isFinite(value) || value <= 0) return;
+    setCart((previous) => previous.map((item) => item.cartKey === cartKey && Number(item.qty) > 0 ? { ...item, price: value / Number(item.qty) } : item));
+  };
+
+  // "Qoralamadan qo'shish": saqlangan qoralamadagi tovarlar shu mijozning savatchasiga qo'shiladi.
+  // Qoralama darhol o'chmaydi — sotuv yakunlanganda (yoki band qilinganda) o'chadi, shunda bekor qilinsa yo'qolmaydi.
+  const usedDraftIds = mergedDraftIds.filter((id) => savedDrafts.find((draft) => draft.id === id)?.cart.some((line) => cart.some((item) => String(item.id) === String(line.id))));
+  const draftPickerRows = savedDrafts
+    .filter((draft) => draft.cart.length && draft.id !== sourceSaleDraftId && !usedDraftIds.includes(draft.id) && draft.cart.every((item) => Boolean(item.isDefectSale) || !isDefectSale))
+    .map((draft) => ({
+      draft,
+      own: Boolean((phoneDigits(customerPhone) && phoneDigits(draft.customerPhone || "") === phoneDigits(customerPhone))
+        || (customerName.trim() && normalizeProductText(draft.customerName) === normalizeProductText(customerName))),
+    }))
+    .sort((a, b) => Number(b.own) - Number(a.own));
+  const addDraftToCart = (draft) => {
+    const addressId = selectedAddressId || addresses[0]?.id || null;
+    const missing = draft.cart.find((item) => !productList.some((product) => String(product.id) === String(item.id)));
+    if (missing) { warning("Tovar topilmadi", `${missing.name || "Mahsulot"} mahsulotlar ro'yxatida yo'q.`); return; }
+    const next = draft.cart.reduce((items, line) => {
+      const cartKey = posCartKeyFor(line.id, addressId, line.isDefectSale ? line.defectId : null);
+      const existing = items.find((item) => item.cartKey === cartKey);
+      return existing
+        ? items.map((item) => item.cartKey === cartKey ? { ...item, qty: item.qty + Number(line.qty || 0) } : item)
+        : [...items, { ...line, cartKey, addressId }];
+    }, cart);
+    const insufficient = findInsufficientCartItem(next, productList, reservedStock, allowBorrow);
+    if (insufficient) { warning("Tovar yetarli emas", `${insufficient.name || "Mahsulot"} uchun ombordagi qoldiq yetarli emas.`); return; }
+    setCart(next);
+    setMergedDraftIds((ids) => [...new Set([...ids, draft.id])]);
+    if (!customerName.trim() && draft.customerName) setCustomerName(capitalizeCustomerName(draft.customerName));
+    if (!customerPhone && draft.customerPhone) setCustomerPhone(phoneDigits(draft.customerPhone));
+    setDraftPickerOpen(false);
+    success("Qoralama qo'shildi", `${uniqueProductCount(draft.cart)} xil tovar savatchaga qo'shildi.`);
+  };
+  const finishMergedDrafts = () => { usedDraftIds.forEach((id) => deleteSaleDraft(id)); setMergedDraftIds([]); };
+
   const removeItem = (cartKey) => {
     setCart((prev) =>
       prev.filter((c) => c.cartKey !== cartKey)
@@ -697,6 +752,7 @@ export default function POS({ saleCurrency = null, tabUsdRate = 0, onSaleCurrenc
 
   const clearCart = () => {
     setCart([]);
+    setMergedDraftIds([]);
     setGlobalDiscount(0);
   };
 
@@ -776,6 +832,7 @@ export default function POS({ saleCurrency = null, tabUsdRate = 0, onSaleCurrenc
     });
     if (!saved) { warning("Buyurtma saqlanmadi", "Ma’lumotni saqlash imkoni bo‘lmadi. Qayta urinib ko‘ring."); return false; }
     if (sourceSaleDraftId) deleteSaleDraft(sourceSaleDraftId);
+    finishMergedDrafts();
     setCart([]);
     setCustomerName("");
     setCustomerPhone("");
@@ -827,6 +884,7 @@ export default function POS({ saleCurrency = null, tabUsdRate = 0, onSaleCurrenc
       warning("Sotuv saqlanmadi", "Xotirada joy yetarli emas. Qayta urinib ko‘ring.");
       return;
     }
+    finishMergedDrafts();
     setSaveDraftOpen(false);
     setCart([]);
     setCustomerName("");
@@ -994,9 +1052,9 @@ export default function POS({ saleCurrency = null, tabUsdRate = 0, onSaleCurrenc
   };
   const costTotal = cart.reduce((sum, item) => sum + unitCostOf(item) * Number(item.qty || 0), 0);
 
-  const printCartList = () => {
+  const downloadCartList = () => {
     if (!cart.length) return;
-    printCartSheet({
+    downloadCartPdf({
       title: customerName.trim() || tx("Mijoz"),
       phone: customerPhone,
       globalDiscount: Number(globalDiscount) || 0,
@@ -1484,6 +1542,7 @@ export default function POS({ saleCurrency = null, tabUsdRate = 0, onSaleCurrenc
       removeOrder(activeReservationOrderId);
       setActiveReservationOrderId(null);
     }
+    finishMergedDrafts();
     setCompletedSale(sale);
     } catch {
       paymentSubmittingRef.current = false;
@@ -1557,6 +1616,32 @@ export default function POS({ saleCurrency = null, tabUsdRate = 0, onSaleCurrenc
     else if (closeFinishedSaleTab) onSaleComplete?.();
   };
 
+  // Valyuta tanlash (UZS / USD / 1$) — "Buyurtma" oynasining sarlavhasida turadi.
+  const currencyControl = saleCurrency && onSaleCurrencyChange ? (() => {
+            const effectiveRate = tabUsdRate || getStoredUsdRate();
+            const rateText = effectiveRate ? Number(effectiveRate).toLocaleString("en-US", { maximumFractionDigits: 2 }) : "";
+            return (
+              <div className="pos-sale-currency" role="group" aria-label={tx("Shu mijoz uchun valyuta")} title={tx("Shu mijoz oynasi uchun valyuta")}>
+                {["UZS", "USD"].map((code) => (
+                  <button
+                    key={code}
+                    type="button"
+                    className={saleCurrency === code ? "is-active" : ""}
+                    aria-pressed={saleCurrency === code}
+                    onClick={(event) => { if (code === "USD" && saleCurrency !== "USD") { saleRateOriginRef.current = event.currentTarget; setSaleRateDialogOpen(true); } else onSaleCurrencyChange(code); }}
+                  >{code}</button>
+                ))}
+                <button
+                  type="button"
+                  className="pos-sale-currency-rate"
+                  onClick={(event) => { saleRateOriginRef.current = event.currentTarget; setSaleRateDialogOpen(true); }}
+                  title={rateText ? `1$ = ${rateText} ${tx("so'm")} · ${tx(tabUsdRate ? "shu oyna kursi" : "asosiy kurs")}` : tx("Dollar kursini kiriting")}
+                  aria-label={tx("Dollar kursi")}
+                >1$</button>
+              </div>
+            );
+  })() : null;
+
   /* =====================================================
      CART PROPS
   ===================================================== */
@@ -1608,7 +1693,12 @@ export default function POS({ saleCurrency = null, tabUsdRate = 0, onSaleCurrenc
     onTotalChange: changeTotal,
     total,
     costTotal,
-    onPrintList: printCartList,
+    onPrintList: downloadCartList,
+    onItemPriceChange: setItemPrice,
+    onItemTotalChange: setItemTotal,
+    currencyControl,
+    onAddDraft: orderMode ? undefined : () => setDraftPickerOpen(true),
+    draftCount: draftPickerRows.length,
 
     handleCheckout,
     anonymousSale,
@@ -1666,31 +1756,7 @@ export default function POS({ saleCurrency = null, tabUsdRate = 0, onSaleCurrenc
 
       <div className="pos-products-section" inert={paymentOpen || (compactCart && cartWindowOpen)}>
 
-        <div className={saleCurrency && onSaleCurrencyChange ? "pos-header has-sale-currency" : "pos-header"}>
-          {saleCurrency && onSaleCurrencyChange && (() => {
-            const effectiveRate = tabUsdRate || getStoredUsdRate();
-            const rateText = effectiveRate ? Number(effectiveRate).toLocaleString("en-US", { maximumFractionDigits: 2 }) : "";
-            return (
-              <div className="pos-sale-currency" role="group" aria-label={tx("Shu mijoz uchun valyuta")} title={tx("Shu mijoz oynasi uchun valyuta")}>
-                {["UZS", "USD"].map((code) => (
-                  <button
-                    key={code}
-                    type="button"
-                    className={saleCurrency === code ? "is-active" : ""}
-                    aria-pressed={saleCurrency === code}
-                    onClick={(event) => { if (code === "USD" && saleCurrency !== "USD") { saleRateOriginRef.current = event.currentTarget; setSaleRateDialogOpen(true); } else onSaleCurrencyChange(code); }}
-                  >{code}</button>
-                ))}
-                <button
-                  type="button"
-                  className="pos-sale-currency-rate"
-                  onClick={(event) => { saleRateOriginRef.current = event.currentTarget; setSaleRateDialogOpen(true); }}
-                  title={rateText ? `1$ = ${rateText} ${tx("so'm")} · ${tx(tabUsdRate ? "shu oyna kursi" : "asosiy kurs")}` : tx("Dollar kursini kiriting")}
-                  aria-label={tx("Dollar kursi")}
-                >1$</button>
-              </div>
-            );
-          })()}
+        <div className="pos-header">
           <h1 className="pos-title">
             {saleSection ? tx(saleSection) : headingText ? tx(headingText) : tx(text(
               "title",
@@ -1965,7 +2031,6 @@ export default function POS({ saleCurrency = null, tabUsdRate = 0, onSaleCurrenc
 
                 <input
                   type="number"
-                  required
                   min="0"
                   value={
                     formData.stock
@@ -2378,6 +2443,17 @@ export default function POS({ saleCurrency = null, tabUsdRate = 0, onSaleCurrenc
         <div className="pos-save-draft-actions">
           <button type="button" onClick={() => setReserveConfirmOpen(false)}>{tx("Bekor qilish")}</button>
           <button type="button" onClick={() => { setReserveConfirmOpen(false); requestSaveOrder(true); }}>{tx("Band qilishni tasdiqlash")}</button>
+        </div>
+      </Modal>
+
+      <Modal contentOnly open={draftPickerOpen} onClose={() => setDraftPickerOpen(false)} title="Qoralamadan qo'shish" subtitle="Tanlangan qoralamadagi tovarlar shu mijozning savatchasiga qo'shiladi" icon={FiBookmark} width={560}>
+        <div className="pos-draft-picker">
+          {draftPickerRows.map(({ draft, own }) => <button type="button" key={draft.id} onClick={() => addDraftToCart(draft)}>
+            <span><strong>{draft.customerName || tx("Mijoz ko'rsatilmagan")}{own && <em>{tx("Shu mijoz")}</em>}</strong>
+              <small>{draft.cart.map((item) => `${item.name} × ${item.qty}`).join(", ")}</small></span>
+            <b>{formatCurrency(cartTotals(draft.cart, draft.globalDiscount, draft.customTotal).total)}</b>
+          </button>)}
+          {!draftPickerRows.length && <p>{tx("Saqlangan qoralama yo'q")}</p>}
         </div>
       </Modal>
 
